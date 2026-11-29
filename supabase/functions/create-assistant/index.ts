@@ -149,10 +149,6 @@ serve(async (req: Request) => {
       await adminClient.from("treasurer_permissions").delete().eq("profile_id", profileId);
       return { error: null };
     },
-    deleteProfile: async (profileId: string) => {
-      const r = await adminClient.from("profiles").delete().eq("id", profileId);
-      return { error: r.error };
-    },
     listAssistantProfiles: async () => {
       const r = await adminClient
         .from("profiles")

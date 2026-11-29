@@ -7,8 +7,16 @@ const Avisos = lazy(() => import('./components/Avisos'));
 const Ranking = lazy(() => import('./components/Ranking'));
 const Relatorios = lazy(() => import('./components/Relatorios'));
 const Mensalidades = lazy(() => import('./components/Mensalidades'));
+const HistoricoTemporadas = lazy(() => import('./components/HistoricoTemporadas'));
 import { supabase } from './lib/supabase';
 import { getCachedData, clearCache, CACHE_TTL } from './services/dataCache';
+import {
+  getSelectedSeason,
+  setSelectedSeason as setGlobalSeason,
+  onSeasonChange,
+  filterMatchesBySeason
+} from './utils/seasonUtils';
+import { getActiveSeasonYear } from './services/seasonService';
 import {
   ResumoTemporadaCard,
   FinanceiroGeralCard,
@@ -94,6 +102,10 @@ export interface AssistantPermissions {
   delete_notices: boolean;
   import_history: boolean;
   adjust_balance?: boolean;
+  view_seasons?: boolean;
+  finalize_season?: boolean;
+  edit_season?: boolean;
+  reopen_season?: boolean;
 }
 
 export interface TreasurerPermissions {
@@ -113,6 +125,10 @@ export interface TreasurerPermissions {
   edit_match?: boolean;
   insert_stats?: boolean;
   import_history?: boolean;
+  view_seasons?: boolean;
+  finalize_season?: boolean;
+  edit_season?: boolean;
+  reopen_season?: boolean;
 }
 
 export default function App() {
@@ -171,6 +187,10 @@ export default function App() {
       delete_notices: false,
       import_history: false,
       adjust_balance: false,
+      view_seasons: true,
+      finalize_season: false,
+      edit_season: false,
+      reopen_season: false,
     };
   });
 
@@ -196,6 +216,10 @@ export default function App() {
       edit_match: false,
       insert_stats: false,
       import_history: false,
+      view_seasons: true,
+      finalize_season: false,
+      edit_season: false,
+      reopen_season: false,
     };
   });
 
@@ -212,8 +236,15 @@ export default function App() {
 
   const can = (action: any): boolean => {
     if (currentUserRole === 'admin') return true;
-    if (currentUserRole === 'visitor' || currentUserRole === null) return false;
-    if (currentUserRole === 'treasurer') return (treasurerPermissions as any)[action] || false;
+    if (currentUserRole === 'visitor' || currentUserRole === null) {
+      if (action === 'view_seasons') return true;
+      return false;
+    }
+    if (currentUserRole === 'treasurer') {
+      if (action === 'view_seasons') return treasurerPermissions.view_seasons ?? true;
+      return (treasurerPermissions as any)[action] || false;
+    }
+    if (action === 'view_seasons') return assistantPermissions.view_seasons ?? true;
     return (assistantPermissions as any)[action] || false;
   };
 
@@ -292,6 +323,10 @@ export default function App() {
           delete_notices: perms.delete_notices,
           import_history: perms.import_history,
           adjust_balance: perms.adjust_balance ?? false,
+          view_seasons: perms.view_seasons ?? true,
+          finalize_season: perms.finalize_season ?? false,
+          edit_season: perms.edit_season ?? false,
+          reopen_season: perms.reopen_season ?? false,
         });
       }
     } else if (role === 'treasurer') {
@@ -318,6 +353,10 @@ export default function App() {
           edit_match: perms.edit_match ?? false,
           insert_stats: perms.insert_stats ?? false,
           import_history: perms.import_history ?? false,
+          view_seasons: perms.view_seasons ?? true,
+          finalize_season: perms.finalize_season ?? false,
+          edit_season: perms.edit_season ?? false,
+          reopen_season: perms.reopen_season ?? false,
         });
       }
     }
@@ -437,6 +476,29 @@ export default function App() {
   const [monthlyExpenses, setMonthlyExpenses] = useState(0);
   const [accumulatedBalance, setAccumulatedBalance] = useState(130.00);
 
+  // Gestão Centralizada de Temporadas
+  const [selectedSeason, setSelectedSeason] = useState<string>(() => getSelectedSeason());
+
+  useEffect(() => {
+    const unsubscribe = onSeasonChange((newSeason) => {
+      setSelectedSeason(newSeason);
+    });
+
+    getActiveSeasonYear().then((activeYr) => {
+      if (activeYr && activeYr !== selectedSeason) {
+        setSelectedSeason(activeYr);
+        setGlobalSeason(activeYr);
+      }
+    }).catch(e => console.warn('Aviso: getActiveSeasonYear:', e));
+
+    return () => unsubscribe();
+  }, []);
+
+  const handleSelectSeason = (season: string) => {
+    setSelectedSeason(season);
+    setGlobalSeason(season);
+  };
+
 
   const [totalMonthlyPaid, setTotalMonthlyPaid] = useState(0);
   const [totalMonthlyPending, setTotalMonthlyPending] = useState(0);
@@ -460,7 +522,7 @@ export default function App() {
     if (activeTab === 'inicio') {
       fetchDashboardData();
     }
-  }, [activeTab]);
+  }, [activeTab, selectedSeason]);
 
   // REDIRECT VISITANTE DE ABAS PROIBIDAS
   useEffect(() => {
@@ -589,7 +651,8 @@ export default function App() {
       }, CACHE_TTL.matches);
 
       const matches = matchesData || [];
-      const finishedMatches = matches.filter(m => m.status === 'finished');
+      const allFinishedMatches = matches.filter(m => m.status === 'finished');
+      const finishedMatches = filterMatchesBySeason(allFinishedMatches, selectedSeason);
       setTotalMatches(finishedMatches.length);
 
       // Next and Last match
@@ -627,7 +690,9 @@ export default function App() {
         });
       }
 
-      const latestMatch = finishedMatches.length > 0 ? finishedMatches[0] : null;
+      const latestMatch = finishedMatches.length > 0 
+        ? finishedMatches[0] 
+        : (allFinishedMatches.length > 0 ? allFinishedMatches[0] : null);
       setLastMatch(latestMatch);
 
       if (latestMatch) {
@@ -899,8 +964,8 @@ export default function App() {
       const consolidatedEndDate = `${targetConsolidatedMonth}-${String(consLastDay).padStart(2, '0')}`;
 
       // 1. Diárias de partidas finalizadas desde setembro/2026 até o mês atual
-      const finishedMatchesSinceSep = finishedMatches.filter(
-        (m: any) => m.status === 'finished' && m.match_date >= CONSOLIDATED_START_DATE && m.match_date <= consolidatedEndDate
+      const finishedMatchesSinceSep = allFinishedMatches.filter(
+        (m: any) => m.match_date >= CONSOLIDATED_START_DATE && m.match_date <= consolidatedEndDate
       );
       const diaristasSinceSepTotal = finishedMatchesSinceSep.reduce(
         (acc: number, m: any) => acc + Number(m.daily_total || 0),
@@ -1498,6 +1563,7 @@ export default function App() {
                   totalMatches={totalMatches}
                   totalGoals={totalGoals}
                   totalAssists={totalAssists}
+                  seasonYear={selectedSeason}
                 />
 
                 {dashboardNotices.length > 0 && (
@@ -1824,11 +1890,11 @@ export default function App() {
             {activeTab === 'jogadores' ? (
               <Players userRole={currentUserRole!} can={can} />
             ) : activeTab === 'ranking' ? (
-          <Ranking userRole={currentUserRole!} can={can} />
+          <Ranking userRole={currentUserRole!} can={can} selectedSeason={selectedSeason} onSelectSeason={handleSelectSeason} />
         ) : activeTab === 'partidas' ? (
-          <Partidas mode="partidas" userRole={currentUserRole!} can={can} />
+          <Partidas mode="partidas" userRole={currentUserRole!} can={can} selectedSeason={selectedSeason} />
         ) : activeTab === 'historico' ? (
-          <Partidas mode="historico" userRole={currentUserRole!} can={can} />
+          <HistoricoTemporadas userRole={currentUserRole!} can={can} selectedSeason={selectedSeason} onSelectSeason={handleSelectSeason} />
         ) : activeTab === 'mensalidades' ? (
           <Mensalidades userRole={currentUserRole!} can={can} />
         ) : activeTab === 'financeiro' ? (
@@ -1845,6 +1911,8 @@ export default function App() {
             setAssistantPermissions={setAssistantPermissions}
             appLogoUrl={appLogoUrl}
             setAppLogoUrl={setAppLogoUrl}
+            selectedSeason={selectedSeason}
+            onSelectSeason={handleSelectSeason}
           />
         ) : (
           <div className="dashboard-card dashboard-card--neon" style={{ padding: '40px', textAlign: 'center', minHeight: '200px', justifyContent: 'center', alignItems: 'center' }}>

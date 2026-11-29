@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
+import { supabase } from '../lib/supabase';
 
 // Mock the child components to avoid their internal complexity
 vi.mock('../components/Players', () => ({
@@ -16,6 +17,14 @@ vi.mock('../components/Partidas', () => ({
   default: ({ mode, userRole: _userRole }: any) => (
     <div data-testid="partidas-component">
       <span data-testid="partidas-mode">{mode}</span>
+    </div>
+  ),
+}));
+
+vi.mock('../components/HistoricoTemporadas', () => ({
+  default: ({ userRole: _userRole }: any) => (
+    <div data-testid="historico-temporadas-component">
+      <span>Historico Temporadas</span>
     </div>
   ),
 }));
@@ -64,6 +73,29 @@ describe('App Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    (supabase.auth.getSession as any).mockResolvedValue({
+      data: { session: { user: { id: 'admin-user-id', email: 'admin@rda.com' } } }
+    });
+    vi.spyOn(supabase, 'from').mockImplementation(((table: string) => {
+      if (table === 'profiles') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          single: vi.fn().mockResolvedValue({ data: { id: 'admin-user-id', role: 'admin', name: 'Administrador' }, error: null }),
+        } as any;
+      }
+      return {
+        select: vi.fn().mockReturnThis(),
+        insert: vi.fn().mockReturnThis(),
+        update: vi.fn().mockReturnThis(),
+        delete: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        single: vi.fn().mockResolvedValue({ data: null, error: null }),
+        then: vi.fn().mockImplementation((cb: any) => { cb({ data: [], error: null }); return { catch: vi.fn() }; })
+      } as any;
+    }) as any);
   });
 
   it('should render the app container', async () => {
@@ -141,7 +173,7 @@ describe('App Component', () => {
     });
   });
 
-  it('should navigate to avisos tab when clicking Avisos in nav-bar', async () => {
+  it('should navigate to ranking tab when clicking Ranking in nav-bar', async () => {
     const user = userEvent.setup();
     render(<App />);
     
@@ -150,11 +182,11 @@ describe('App Component', () => {
     });
 
     const navBar = document.querySelector('.nav-bar');
-    const avisosNav = navBar?.querySelectorAll('.nav-item')[3]; // Avisos is fourth
-    await user.click(avisosNav!);
+    const rankingNav = navBar?.querySelectorAll('.nav-item')[3]; // Ranking is fourth
+    await user.click(rankingNav!);
     
     await waitFor(() => {
-      expect(screen.getByTestId('avisos-component')).toBeInTheDocument();
+      expect(screen.getByTestId('ranking-component')).toBeInTheDocument();
     });
   });
 

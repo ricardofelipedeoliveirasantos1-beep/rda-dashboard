@@ -641,6 +641,7 @@ export interface ResumoTemporadaCardProps {
   totalMatches: number;
   totalGoals: number;
   totalAssists: number;
+  seasonYear?: string;
 }
 
 export const ResumoTemporadaCard: React.FC<ResumoTemporadaCardProps> = ({
@@ -649,7 +650,8 @@ export const ResumoTemporadaCard: React.FC<ResumoTemporadaCardProps> = ({
   totalDiaristas,
   totalMatches,
   totalGoals,
-  totalAssists
+  totalAssists,
+  seasonYear
 }) => {
   return (
     <div className="rda-premium-card" data-testid="card-resumo-temporada">
@@ -658,7 +660,9 @@ export const ResumoTemporadaCard: React.FC<ResumoTemporadaCardProps> = ({
           <BarChartSeasonIcon />
           <span className="rda-season-header-title-text">RESUMO DA TEMPORADA</span>
         </div>
-        <span className="rda-season-header-subtitle">DESEMPENHO GERAL DO RACHA</span>
+        <span className="rda-season-header-subtitle">
+          DESEMPENHO GERAL DO RACHA{seasonYear ? ` • TEMPORADA ${seasonYear}` : ''}
+        </span>
       </div>
 
       <div className="rda-season-grid">

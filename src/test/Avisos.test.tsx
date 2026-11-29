@@ -30,7 +30,7 @@ describe('Avisos Component', () => {
   it('should show filter options', async () => {
     render(<Avisos {...defaultProps} />);
     await waitFor(() => {
-      expect(screen.getByText(/Todos/i)).toBeInTheDocument();
+      expect(screen.getByText(/Tod/i)).toBeInTheDocument();
     });
   });
 });

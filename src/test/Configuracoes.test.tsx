@@ -313,6 +313,28 @@ describe('Configuracoes Component', () => {
       expect(screen.queryByPlaceholderText('Nova senha (6 números)')).not.toBeInTheDocument();
     });
   });
+
+  it('should have Temporadas e Histórico, Logo do RDA and Ferramentas de Dados collapsed by default and expand on click', async () => {
+    render(<Configuracoes {...defaultProps} />);
+
+    // 1. Temporadas e Histórico
+    const temporadasHeader = await screen.findByText(/Temporadas e Histórico/i);
+    expect(screen.queryByText(/SELEÇÃO E CONSULTA DE TEMPORADAS DO RDA/i)).not.toBeInTheDocument();
+    fireEvent.click(temporadasHeader);
+    expect(await screen.findByText(/SELEÇÃO E CONSULTA DE TEMPORADAS DO RDA/i)).toBeInTheDocument();
+
+    // 2. Logo do RDA
+    const logoHeader = await screen.findByText(/Logo do RDA/i);
+    expect(screen.queryByText(/Envie a imagem que será mostrada no topo de todas as telas/i)).not.toBeInTheDocument();
+    fireEvent.click(logoHeader);
+    expect(await screen.findByText(/Envie a imagem que será mostrada no topo de todas as telas/i)).toBeInTheDocument();
+
+    // 3. Ferramentas de Dados
+    const dataToolsHeader = await screen.findByText(/Ferramentas de Dados/i);
+    expect(screen.queryByText(/Importe ou lance manualmente o histórico de partidas antigas/i)).not.toBeInTheDocument();
+    fireEvent.click(dataToolsHeader);
+    expect(await screen.findByText(/Importe ou lance manualmente o histórico de partidas antigas/i)).toBeInTheDocument();
+  });
 });
 
 describe('Configuracoes — Password Validation', () => {

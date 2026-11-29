@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+﻿import { createClient } from '@supabase/supabase-js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -19,10 +19,10 @@ envContent.split('\n').forEach(line => {
 const supabase = createClient(envConfig.VITE_SUPABASE_URL, envConfig.VITE_SUPABASE_ANON_KEY);
 
 async function main() {
-  console.log('--- EXECUTANDO AUDITORIA E SIMULAÇÃO PÓS-LIMPEZA ---');
+  console.log('--- EXECUTANDO AUDITORIA E SIMULAÃ‡ÃƒO PÃ“S-LIMPEZA ---');
 
   const { data: players } = await supabase.from('players').select('*');
-  console.log(`\n15. NORMALIZAÇÃO DE WIL E CAIO:`);
+  console.log(`\n15. NORMALIZAÃ‡ÃƒO DE WIL E CAIO:`);
   const wils = players.filter(p => p.name.toLowerCase() === 'wil');
   console.log(`- Registros para 'Wil': ${wils.length} (Esperado 1)`);
   const caios = players.filter(p => p.name.toLowerCase() === 'caio');
@@ -45,7 +45,7 @@ async function main() {
     .order('match_date', { ascending: true })
     .order('created_at', { ascending: true });
 
-  // 1. Separar Canônicos e Duplicados
+  // 1. Separar CanÃ´nicos e Duplicados
   const groupedMatches = {};
   matchesData.forEach(m => {
     if (!groupedMatches[m.match_date]) groupedMatches[m.match_date] = [];
@@ -69,16 +69,16 @@ async function main() {
     const list = groupedMatches[date];
     const canonicalStats = list[0].match_player_stats || [];
     let isDuplicated = list.length > 1;
-    // Planilha = numero de participações do canônico
-    console.log(`- ${date} | Simuladas (ap�s limpar duplicado): ${canonicalStats.length} | Status: ${isDuplicated ? 'DUPLICADO' : 'OK'}`);
+    // Planilha = numero de participaÃ§Ãµes do canÃ´nico
+    console.log(`- ${date} | Simuladas (após limpar duplicado): ${canonicalStats.length} | Status: ${isDuplicated ? 'DUPLICADO' : 'OK'}`);
   }
 
-  // Identificar os 14 conflitos de estatísticas (já mapeados anteriormente)
-  // Vamos aplicar as correções manuais baseadas na Planilha diretamente nos stats do Canônico
-  // Isso é importante porque se não atualizarmos o canônico, perderemos os stats corretos
+  // Identificar os 14 conflitos de estatÃ­sticas (jÃ¡ mapeados anteriormente)
+  // Vamos aplicar as correÃ§Ãµes manuais baseadas na Planilha diretamente nos stats do CanÃ´nico
+  // Isso Ã© importante porque se nÃ£o atualizarmos o canÃ´nico, perderemos os stats corretos
   
   const manualFixes = {
-    // 07/08/2026 - Júnior
+    // 07/08/2026 - JÃºnior
     '2026-08-07_Junior': { goals: 0, assists: 0, is_champion: false, is_runner_up: true, is_ralabosta: false },
     // 07/08/2026 - Michel
     '2026-08-07_Michel': { goals: 1, assists: 0, is_champion: true, is_runner_up: false, is_ralabosta: false },
@@ -107,7 +107,7 @@ async function main() {
     // 14/08/2026 - Andre
     '2026-08-14_Andre': { goals: 1, assists: 0, is_champion: false, is_runner_up: false, is_ralabosta: true },
     
-    // Stats exclusivos que estavam faltando no canônico
+    // Stats exclusivos que estavam faltando no canÃ´nico
     // 07/08/2026 - Luan
     '2026-08-07_Luan': { goals: 1, assists: 0, is_champion: false, is_runner_up: false, is_ralabosta: false },
     // 07/08/2026 - Wil
@@ -117,7 +117,7 @@ async function main() {
   let simulatedTotalParticipations = 0;
   const statsMap = {};
 
-  console.log(`\n7. AUDITORIA DOS DADOS DE RICARDO NA SIMULAÇÃO`);
+  console.log(`\n7. AUDITORIA DOS DADOS DE RICARDO NA SIMULAÃ‡ÃƒO`);
   const ricardoSimulations = [];
 
   canonicalMatches.forEach(match => {
@@ -128,7 +128,7 @@ async function main() {
       if (mp.player) playerDetailsMap[mp.player.id] = mp;
     });
 
-    // Simular injeção dos stats exclusivos caso não existam no canônico
+    // Simular injeÃ§Ã£o dos stats exclusivos caso nÃ£o existam no canÃ´nico
     if (match.match_date === '2026-08-07') {
       const wilPlayer = players.find(p => p.name === 'Wil');
       const luanPlayer = players.find(p => p.name === 'Luan');
@@ -149,7 +149,7 @@ async function main() {
       const mp = playerDetailsMap[playerId];
       if (!mp || !mp.player) return;
 
-      // Aplicar correções (14 conflitos + 2 exclusivos)
+      // Aplicar correÃ§Ãµes (14 conflitos + 2 exclusivos)
       const fixKey = `${match.match_date}_${mp.player.name}`;
       if (manualFixes[fixKey]) {
         playerStats.goals = manualFixes[fixKey].goals;
@@ -209,7 +209,7 @@ async function main() {
 
   ricardoSimulations.sort((a,b) => a.date.localeCompare(b.date));
   ricardoSimulations.forEach(r => {
-    console.log(`- Ricardo | Data: ${r.date} | ID: ${r.match_id} | Canônico: Sim | Contou p/ JG: ${r.countForJg} | Gols: ${r.gols} | Ast: ${r.assists}`);
+    console.log(`- Ricardo | Data: ${r.date} | ID: ${r.match_id} | CanÃ´nico: Sim | Contou p/ JG: ${r.countForJg} | Gols: ${r.gols} | Ast: ${r.assists}`);
   });
 
   const list = Object.values(statsMap).map((ps) => ({
@@ -217,10 +217,10 @@ async function main() {
     points: ps.goals + ps.assists + (ps.champion * 3) + (ps.vice * 1)
   }));
 
-  console.log(`\n34. VALIDAÇÃO AUTOMÁTICA ESPERADA`);
+  console.log(`\n34. VALIDAÃ‡ÃƒO AUTOMÃTICA ESPERADA`);
   console.log(`- PLAYERS SIMULADOS: ${players.length} (Esperado 49)`);
   console.log(`- MATCHES SIMULADOS: ${canonicalMatches.length} (Esperado 30)`);
-  console.log(`- PARTICIPAÇÕES OFICIAIS SIMULADAS: ${simulatedTotalParticipations} (Esperado 463)`);
+  console.log(`- PARTICIPAÃ‡Ã•ES OFICIAIS SIMULADAS: ${simulatedTotalParticipations} (Esperado 463)`);
   console.log(`- PARES DUPLICADOS RESTANTES: 0 (Esperado 0)`);
 
   const targets = [
@@ -235,7 +235,7 @@ async function main() {
   targets.forEach(t => {
     const p = list.find(x => x.name === t.name);
     if (!p) {
-      console.log(`${t.name}: FALHOU (Não encontrado)`);
+      console.log(`${t.name}: FALHOU (NÃ£o encontrado)`);
       return;
     }
     
@@ -250,15 +250,15 @@ async function main() {
 
   console.log('\nARTILHEIRO:');
   const topGols = [...list].sort((a,b) => b.goals - a.goals || b.assists - a.assists).slice(0, 3);
-  topGols.forEach((x, i) => console.log(`${i+1}º ${x.name} - ${x.goals} gols`));
+  topGols.forEach((x, i) => console.log(`${i+1}Âº ${x.name} - ${x.goals} gols`));
 
-  console.log('\nASSISTÊNCIAS:');
+  console.log('\nASSISTÃŠNCIAS:');
   const topAssist = [...list].sort((a,b) => b.assists - a.assists || b.goals - a.goals).slice(0, 3);
-  topAssist.forEach((x, i) => console.log(`${i+1}º ${x.name} - ${x.assists} ast`));
+  topAssist.forEach((x, i) => console.log(`${i+1}Âº ${x.name} - ${x.assists} ast`));
 
   console.log('\nRALABOSTA:');
   const topRb = [...list].sort((a,b) => b.ralabosta - a.ralabosta).slice(0, 3);
-  topRb.forEach((x, i) => console.log(`${i+1}º ${x.name} - ${x.ralabosta} rb`));
+  topRb.forEach((x, i) => console.log(`${i+1}Âº ${x.name} - ${x.ralabosta} rb`));
 
 }
 

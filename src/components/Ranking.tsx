@@ -1,7 +1,23 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
 import { getCachedData, CACHE_TTL } from '../services/dataCache';
-import { User, Loader2, Trophy, Crown } from 'lucide-react';
+import { User, Loader2, Trophy, Crown, Calendar, ChevronDown, Sparkles, CheckCircle2, Clock, Edit3 } from 'lucide-react';
+import {
+  getSelectedSeason,
+  setSelectedSeason,
+  onSeasonChange,
+  filterMatchesBySeason,
+  getAvailableSeasons,
+  getCurrentSeasonYear,
+  type SeasonInfo
+} from '../utils/seasonUtils';
+import {
+  fetchSeasonsData,
+  computeGeneralHistory,
+  type SeasonRecord,
+  type GeneralHistorySummary,
+  type SeasonStatus
+} from '../services/seasonService';
 
 interface PlayerStats {
   id: string;
@@ -25,17 +41,126 @@ interface PlayerStats {
 type FilterType = 'Geral' | 'Pontos' | 'Gols' | 'Assistências' | 'Campeões' | 'Vices' | 'Ralabosta' | 'Cartões';
 type CardFilterType = 'Amarelo' | 'Azul' | 'Vermelho';
 
-export default function Ranking({ userRole: _userRole, can: _can }: { userRole: 'admin' | 'assistant' | 'visitor' | 'treasurer'; can: (action: any) => boolean }) {
+interface RankingProps {
+  userRole: 'admin' | 'assistant' | 'visitor' | 'treasurer';
+  can: (action: any) => boolean;
+  selectedSeason?: string;
+  onSelectSeason?: (season: string) => void;
+}
+
+export default function Ranking({
+  userRole: _userRole,
+  can: _can,
+  selectedSeason,
+  onSelectSeason
+}: RankingProps) {
   const [loading, setLoading] = useState(true);
   const [playerStatsMap, setPlayerStatsMap] = useState<Record<string, PlayerStats>>({});
   const [filter, setFilter] = useState<FilterType>('Geral');
   const [cardFilter, setCardFilter] = useState<CardFilterType>('Amarelo');
   const [searchTerm] = useState('');
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerStats | null>(null);
+  const [activeSeason, setActiveSeason] = useState<string>(() => selectedSeason || getSelectedSeason());
+  const [availableSeasons, setAvailableSeasons] = useState<SeasonInfo[]>([]);
+  const [viewMode, setViewMode] = useState<'season' | 'all_time'>('season');
+  const [seasonsData, setSeasonsData] = useState<SeasonRecord[]>([]);
+  const [generalHistory, setGeneralHistory] = useState<GeneralHistorySummary | null>(null);
 
   useEffect(() => {
     fetchRankingData();
-  }, []);
+  }, [activeSeason, viewMode]);
+
+  useEffect(() => {
+    if (selectedSeason) {
+      setActiveSeason(selectedSeason);
+    }
+    const unsub = onSeasonChange((s) => {
+      setActiveSeason(s);
+    });
+    return () => unsub();
+  }, [selectedSeason]);
+
+  const computeStatsMapForMatches = (matchesToProcess: any[]): Record<string, PlayerStats> => {
+    const statsMap: Record<string, PlayerStats> = {};
+
+    matchesToProcess.forEach(match => {
+      const isHistorical = match.source === 'historical_manual' || match.source === 'historical_import';
+
+      const playerDetailsMap: Record<string, any> = {};
+      match.match_players?.forEach((mp: any) => {
+        if (mp.player) {
+          playerDetailsMap[mp.player.id] = mp;
+        }
+      });
+
+      match.match_player_stats?.forEach((playerStats: any) => {
+        const playerId = playerStats.player_id;
+        const mp = playerDetailsMap[playerId];
+        
+        if (!mp || !mp.player) return;
+
+        // Rule: Ignore "Diarista" for normal matches
+        if (!isHistorical && mp.category_at_match === 'Diarista') {
+          return;
+        }
+
+        if (!statsMap[playerId]) {
+          statsMap[playerId] = {
+            id: playerId,
+            name: mp.player.name,
+            photo_url: mp.player.photo_url,
+            position: mp.player.position,
+            category: mp.category_at_match || mp.player.category,
+            games: 0,
+            goals: 0,
+            assists: 0,
+            participations: 0,
+            champion: 0,
+            vice: 0,
+            ralabosta: 0,
+            yellow_cards: 0,
+            blue_cards: 0,
+            red_cards: 0,
+            points: 0
+          };
+        }
+
+        let isChamp = false;
+        let isVice = false;
+        let isRala = false;
+
+        if (isHistorical) {
+          isChamp = playerStats?.is_champion || false;
+          isVice = playerStats?.is_runner_up || false;
+          isRala = playerStats?.is_ralabosta || false;
+        } else {
+          isChamp = Boolean(match.champion_team && mp.team && match.champion_team.trim().toLowerCase() === mp.team.trim().toLowerCase());
+          isVice = Boolean(match.runner_up_team && mp.team && match.runner_up_team.trim().toLowerCase() === mp.team.trim().toLowerCase());
+          const teamCount = match.team_count || 4;
+          const ralaTeam = teamCount === 3 ? match.third_place_team : (teamCount === 4 ? match.fourth_place_team : (match.fourth_place_team || match.third_place_team || null));
+          isRala = Boolean((ralaTeam && mp.team && mp.team.trim().toLowerCase() === ralaTeam.trim().toLowerCase()) || playerStats?.is_ralabosta);
+        }
+
+        statsMap[playerId].games += 1;
+        statsMap[playerId].goals += (playerStats.goals || 0);
+        statsMap[playerId].assists += (playerStats.assists || 0);
+        statsMap[playerId].yellow_cards += (playerStats.yellow_cards || 0);
+        statsMap[playerId].blue_cards += (playerStats.blue_cards || 0);
+        statsMap[playerId].red_cards += (playerStats.red_cards || 0);
+
+        if (isChamp) statsMap[playerId].champion += 1;
+        if (isVice) statsMap[playerId].vice += 1;
+        if (isRala) statsMap[playerId].ralabosta += 1;
+      });
+    });
+
+    Object.values(statsMap).forEach(ps => {
+      ps.participations = ps.goals + ps.assists;
+      ps.points = ps.goals + ps.assists + (ps.champion * 3) + (ps.vice * 1);
+    });
+
+    return statsMap;
+  };
 
   const fetchRankingData = async () => {
     try {
@@ -60,90 +185,35 @@ export default function Ranking({ userRole: _userRole, can: _can }: { userRole: 
         return data;
       }, CACHE_TTL.matches);
 
-      const statsMap: Record<string, PlayerStats> = {};
+      const allMatches = matches || [];
 
-      matches?.forEach(match => {
-        const isHistorical = match.source === 'historical_manual' || match.source === 'historical_import';
+      // Buscar metadados de temporadas administrativas e histórico geral
+      const [seasonsInfo, historySummary] = await Promise.all([
+        fetchSeasonsData(allMatches),
+        Promise.resolve(computeGeneralHistory(allMatches))
+      ]);
+      setSeasonsData(seasonsInfo);
+      setGeneralHistory(historySummary);
 
-        // Passo 1: Inicializar mapa de match_players para consulta rápida dos dados do jogador
-        const playerDetailsMap: Record<string, any> = {};
-        match.match_players?.forEach((mp: any) => {
-          if (mp.player) {
-            playerDetailsMap[mp.player.id] = mp;
-          }
-        });
+      const dbYears = seasonsInfo.map(s => s.year);
+      setAvailableSeasons(getAvailableSeasons(allMatches, dbYears));
 
-        // Passo 2: Iterar EXCLUSIVAMENTE sobre match_player_stats para contar participações oficiais (JG)
-        match.match_player_stats?.forEach((playerStats: any) => {
-          const playerId = playerStats.player_id;
-          const mp = playerDetailsMap[playerId];
-          
-          if (!mp || !mp.player) return;
+      // Garante que o Ranking Principal filtre pela temporada em andamento ('in_progress')
+      let effectiveSeason = activeSeason;
+      const activeInProgress = seasonsInfo.find(s => s.status === 'in_progress');
+      if (activeInProgress && !selectedSeason && activeSeason !== activeInProgress.year) {
+        effectiveSeason = activeInProgress.year;
+        setActiveSeason(activeInProgress.year);
+      }
 
-          // Rule: Ignore "Diarista" for normal matches
-          if (!isHistorical && mp.category_at_match === 'Diarista') {
-            return;
-          }
-
-          if (!statsMap[playerId]) {
-            statsMap[playerId] = {
-              id: playerId,
-              name: mp.player.name,
-              photo_url: mp.player.photo_url,
-              position: mp.player.position,
-              category: mp.category_at_match || mp.player.category,
-              games: 0,
-              goals: 0,
-              assists: 0,
-              participations: 0,
-              champion: 0,
-              vice: 0,
-              ralabosta: 0,
-              yellow_cards: 0,
-              blue_cards: 0,
-              red_cards: 0,
-              points: 0
-            };
-          }
-
-          let isChamp = false;
-          let isVice = false;
-          let isRala = false;
-
-          if (isHistorical) {
-            isChamp = playerStats?.is_champion || false;
-            isVice = playerStats?.is_runner_up || false;
-            isRala = playerStats?.is_ralabosta || false;
-          } else {
-            isChamp = Boolean(match.champion_team && mp.team && match.champion_team.trim().toLowerCase() === mp.team.trim().toLowerCase());
-            isVice = Boolean(match.runner_up_team && mp.team && match.runner_up_team.trim().toLowerCase() === mp.team.trim().toLowerCase());
-            const teamCount = match.team_count || 4;
-            const ralaTeam = teamCount === 3 ? match.third_place_team : (teamCount === 4 ? match.fourth_place_team : (match.fourth_place_team || match.third_place_team || null));
-            isRala = Boolean((ralaTeam && mp.team && mp.team.trim().toLowerCase() === ralaTeam.trim().toLowerCase()) || playerStats?.is_ralabosta);
-          }
-
-          // A existência da linha em match_player_stats garante +1 JG (Participação Oficial)
-          statsMap[playerId].games += 1;
-          
-          statsMap[playerId].goals += (playerStats.goals || 0);
-          statsMap[playerId].assists += (playerStats.assists || 0);
-          statsMap[playerId].yellow_cards += (playerStats.yellow_cards || 0);
-          statsMap[playerId].blue_cards += (playerStats.blue_cards || 0);
-          statsMap[playerId].red_cards += (playerStats.red_cards || 0);
-
-          if (isChamp) statsMap[playerId].champion += 1;
-          if (isVice) statsMap[playerId].vice += 1;
-          if (isRala) statsMap[playerId].ralabosta += 1;
-        });
-      });
-
-      // Calc participations and POINTS
-      Object.values(statsMap).forEach(ps => {
-        ps.participations = ps.goals + ps.assists;
-        ps.points = ps.goals + ps.assists + (ps.champion * 3) + (ps.vice * 1);
-      });
-
-      setPlayerStatsMap(statsMap);
+      if (viewMode === 'all_time') {
+        const allStats = computeStatsMapForMatches(allMatches);
+        setPlayerStatsMap(allStats);
+      } else {
+        const seasonMatches = filterMatchesBySeason(allMatches, effectiveSeason);
+        const seasonStats = computeStatsMapForMatches(seasonMatches);
+        setPlayerStatsMap(seasonStats);
+      }
     } catch (error) {
       console.error('Error fetching ranking data:', error);
     } finally {
@@ -330,6 +400,53 @@ export default function Ranking({ userRole: _userRole, can: _can }: { userRole: 
     );
   };
 
+  const currentSeasonRecord = seasonsData.find(s => s.year === activeSeason);
+  const seasonStatus: SeasonStatus = currentSeasonRecord?.status || (activeSeason === getCurrentSeasonYear() ? 'in_progress' : 'awaiting_closure');
+
+  const getStatusBadge = (status: SeasonStatus) => {
+    switch (status) {
+      case 'finalized':
+        return {
+          label: 'FINALIZADA',
+          color: '#00e5ff',
+          bg: 'rgba(0, 229, 255, 0.15)',
+          border: '1px solid #00e5ff',
+          glow: 'rgba(0, 229, 255, 0.3)',
+          icon: <CheckCircle2 size={13} color="#00e5ff" />
+        };
+      case 'in_edition':
+        return {
+          label: 'EM EDIÇÃO',
+          color: '#c084fc',
+          bg: 'rgba(168, 85, 247, 0.15)',
+          border: '1px solid #a855f7',
+          glow: 'rgba(168, 85, 247, 0.3)',
+          icon: <Edit3 size={13} color="#c084fc" />
+        };
+      case 'in_progress':
+        return {
+          label: 'EM ANDAMENTO',
+          color: '#00e676',
+          bg: 'rgba(0, 230, 118, 0.15)',
+          border: '1px solid #00e676',
+          glow: 'rgba(0, 230, 118, 0.3)',
+          icon: <Sparkles size={13} color="#00e676" />
+        };
+      case 'awaiting_closure':
+      default:
+        return {
+          label: 'AGUARDANDO ENCERRAMENTO',
+          color: '#fbbf24',
+          bg: 'rgba(251, 191, 36, 0.15)',
+          border: '1px solid #fbbf24',
+          glow: 'rgba(251, 191, 36, 0.3)',
+          icon: <Clock size={13} color="#fbbf24" />
+        };
+    }
+  };
+
+  const statusBadge = getStatusBadge(seasonStatus);
+
   const getListValue = (player: PlayerStats) => {
     switch (filter) {
       case 'Geral': return player.points;
@@ -361,13 +478,194 @@ export default function Ranking({ userRole: _userRole, can: _can }: { userRole: 
     <div className="tab-pane active fade-in" style={{ paddingBottom: '80px', backgroundColor: '#050505', minHeight: '100vh', color: '#fff' }}>
       
       {/* HEADER */}
-      <header style={{ padding: '20px 16px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+      <header style={{ padding: '20px 16px 12px 16px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', position: 'relative', gap: '8px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Trophy size={24} color="#7c3aed" fill="#7c3aed" />
-          <h1 style={{ fontSize: '1.4rem', fontWeight: 900, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Ranking Geral {new Date().getFullYear()}</h1>
+          <h1 style={{ fontSize: '1.4rem', fontWeight: 900, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            {viewMode === 'all_time' ? 'Histórico Geral de Todas as Temporadas' : `Ranking Geral ${activeSeason}`}
+          </h1>
         </div>
-        <p style={{ fontSize: '0.75rem', color: '#9ca3af', margin: '4px 0 0 0' }}>Classificação geral dos jogadores do RDA</p>
+        <p style={{ fontSize: '0.75rem', color: '#9ca3af', margin: 0, textAlign: 'center' }}>
+          {viewMode === 'all_time' 
+            ? 'Estatísticas esportivas consolidadas de todas as temporadas da história do RDA'
+            : `Classificação geral dos jogadores do RDA — Temporada ${activeSeason}`}
+        </p>
+
+        {/* NAVEGAÇÃO DE ESCOPO: POR TEMPORADA VS HISTÓRICO GERAL */}
+        <div style={{ display: 'flex', gap: '8px', marginTop: '4px', flexWrap: 'wrap', justifyContent: 'center' }}>
+          <button
+            type="button"
+            onClick={() => setViewMode('season')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '8px',
+              fontSize: '0.76rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              transition: 'all 0.2s',
+              border: viewMode === 'season' ? '1.5px solid #00e5ff' : '1px solid rgba(255,255,255,0.08)',
+              backgroundColor: viewMode === 'season' ? 'rgba(0, 229, 255, 0.2)' : 'rgba(255,255,255,0.02)',
+              color: viewMode === 'season' ? '#00e5ff' : '#94a3b8',
+              boxShadow: viewMode === 'season' ? '0 0 12px rgba(0, 229, 255, 0.3)' : 'none',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+          >
+            <Trophy size={14} /> Ranking por Temporada
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('all_time')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '8px',
+              fontSize: '0.76rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              transition: 'all 0.2s',
+              border: viewMode === 'all_time' ? '1.5px solid #fbbf24' : '1px solid rgba(255,255,255,0.08)',
+              backgroundColor: viewMode === 'all_time' ? 'rgba(251, 191, 36, 0.2)' : 'rgba(255,255,255,0.02)',
+              color: viewMode === 'all_time' ? '#fbbf24' : '#94a3b8',
+              boxShadow: viewMode === 'all_time' ? '0 0 12px rgba(251, 191, 36, 0.3)' : 'none',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+          >
+            <Crown size={14} /> Histórico Geral (Todos os Anos)
+          </button>
+        </div>
+
+        {/* SELETOR OFICIAL DE TEMPORADA CONFORME PROMPT SEÇÃO 3: TEMPORADA: [ 2026 ▼ ] [ STATUS ] */}
+        {viewMode === 'season' && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexWrap: 'wrap',
+            gap: '8px',
+            marginTop: '4px',
+            padding: '8px 14px',
+            backgroundColor: 'rgba(6, 20, 48, 0.85)',
+            border: '1.5px solid rgba(0, 229, 255, 0.35)',
+            borderRadius: '12px',
+            boxShadow: '0 0 15px rgba(0, 229, 255, 0.15)'
+          }}>
+            <span style={{ fontSize: '0.75rem', fontWeight: 900, color: '#00e5ff', letterSpacing: '0.08em', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <Calendar size={14} color="#00e5ff" /> TEMPORADA:
+            </span>
+
+            {/* Dropdown com anos dinâmicos */}
+            <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+              <select
+                value={activeSeason}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setActiveSeason(val);
+                  setSelectedSeason(val);
+                  onSelectSeason?.(val);
+                }}
+                style={{
+                  appearance: 'none',
+                  WebkitAppearance: 'none',
+                  padding: '5px 28px 5px 12px',
+                  borderRadius: '8px',
+                  backgroundColor: '#07162c',
+                  border: '1.5px solid #00e5ff',
+                  color: '#ffffff',
+                  fontSize: '0.85rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  boxShadow: '0 0 10px rgba(0, 229, 255, 0.25)',
+                  outline: 'none'
+                }}
+              >
+                {availableSeasons.map(s => (
+                  <option key={s.year} value={s.year} style={{ backgroundColor: '#07162c', color: '#fff' }}>
+                    {s.year} {s.isCurrent ? '• Atual' : ''}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} color="#00e5ff" style={{ position: 'absolute', right: '8px', pointerEvents: 'none' }} />
+            </div>
+
+            {/* Badge de Status Oficial */}
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '4px 10px',
+              borderRadius: '6px',
+              fontSize: '0.7rem',
+              fontWeight: 900,
+              letterSpacing: '0.04em',
+              backgroundColor: statusBadge.bg,
+              border: statusBadge.border,
+              color: statusBadge.color,
+              boxShadow: `0 0 10px ${statusBadge.glow}`
+            }}>
+              {statusBadge.icon}
+              {statusBadge.label}
+            </div>
+          </div>
+        )}
       </header>
+
+      {/* KPI CARDS HISTÓRICO GERAL (QUANDO EM MODO HISTÓRICO GERAL) */}
+      {viewMode === 'all_time' && generalHistory && (
+        <div style={{ padding: '0 16px 12px 16px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+            <div style={{
+              padding: '12px 8px',
+              borderRadius: '12px',
+              backgroundColor: 'rgba(6, 20, 48, 0.7)',
+              border: '1px solid rgba(0, 229, 255, 0.3)',
+              textAlign: 'center',
+              boxShadow: '0 0 12px rgba(0, 229, 255, 0.15)'
+            }}>
+              <span style={{ fontSize: '1.25rem', fontWeight: 900, color: '#00e5ff', display: 'block' }}>
+                {generalHistory.totalMatches}
+              </span>
+              <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' }}>
+                Partidas (Histórico)
+              </span>
+            </div>
+
+            <div style={{
+              padding: '12px 8px',
+              borderRadius: '12px',
+              backgroundColor: 'rgba(6, 20, 48, 0.7)',
+              border: '1px solid rgba(34, 197, 94, 0.3)',
+              textAlign: 'center',
+              boxShadow: '0 0 12px rgba(34, 197, 94, 0.15)'
+            }}>
+              <span style={{ fontSize: '1.25rem', fontWeight: 900, color: '#22c55e', display: 'block' }}>
+                {generalHistory.totalGoals}
+              </span>
+              <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' }}>
+                Gols na História
+              </span>
+            </div>
+
+            <div style={{
+              padding: '12px 8px',
+              borderRadius: '12px',
+              backgroundColor: 'rgba(6, 20, 48, 0.7)',
+              border: '1px solid rgba(59, 130, 246, 0.3)',
+              textAlign: 'center',
+              boxShadow: '0 0 12px rgba(59, 130, 246, 0.15)'
+            }}>
+              <span style={{ fontSize: '1.25rem', fontWeight: 900, color: '#3b82f6', display: 'block' }}>
+                {generalHistory.totalAssists}
+              </span>
+              <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' }}>
+                Assistências
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* FILTER TABS */}
       <div style={{ padding: '0 16px 16px 16px' }}>
@@ -444,7 +742,7 @@ export default function Ranking({ userRole: _userRole, can: _can }: { userRole: 
 
       {rankedPlayers.length === 0 ? (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
-          <p>Nenhuma estatística disponível.</p>
+          <p>Nenhuma estatística disponível para a temporada {activeSeason}.</p>
         </div>
       ) : (
         <div style={{ padding: '10px 16px' }}>

@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { invalidateCache } from '../services/dataCache';
 import { solveDraw, validateAllTeamsTactical, evaluateTeamTacticalFormation } from '../services/sorteioService';
 import { AvisoJogadoresJuntos, TeamShield } from './AvisoJogadoresJuntos';
+import { getMatchYear, getAvailableSeasons } from '../utils/seasonUtils';
 import { 
   Calendar, 
   MapPin, 
@@ -92,9 +93,18 @@ interface PartidasProps {
   mode?: 'partidas' | 'historico';
   userRole: 'admin' | 'assistant' | 'visitor' | 'treasurer';
   can: (action: any) => boolean;
+  selectedSeason?: string;
 }
 
-export default function Partidas({ mode = 'partidas', userRole, can }: PartidasProps) {
+export default function Partidas({ mode = 'partidas', userRole, can, selectedSeason }: PartidasProps) {
+  const [seasonFilter, setSeasonFilter] = useState<string>(() => selectedSeason || 'all');
+
+  useEffect(() => {
+    if (selectedSeason) {
+      setSeasonFilter(selectedSeason);
+    }
+  }, [selectedSeason]);
+
   const getTodayDateString = () => {
     const today = new Date();
     const yyyy = today.getFullYear();
@@ -118,6 +128,15 @@ export default function Partidas({ mode = 'partidas', userRole, can }: PartidasP
   const [matches, setMatches] = useState<Match[]>([]);
   const [lastChampionInfo, setLastChampionInfo] = useState<{ team: string, playerIds: Set<string>, playerShirts: Map<string, number> } | null>(null);
   const [defaultDailyFee, setDefaultDailyFee] = useState(20);
+
+  const availableSeasons = useMemo(() => {
+    return getAvailableSeasons(matches);
+  }, [matches]);
+
+  const displayedMatches = useMemo(() => {
+    if (seasonFilter === 'all') return matches;
+    return matches.filter(m => getMatchYear(m.match_date) === seasonFilter);
+  }, [matches, seasonFilter]);
   
   // Loading & feedback states
   const [loading, setLoading] = useState(true);
@@ -1550,9 +1569,70 @@ export default function Partidas({ mode = 'partidas', userRole, can }: PartidasP
           )}
         </div>
 
-        {matches.length > 0 ? (
+        {/* SELETOR DE TEMPORADAS NO HISTÓRICO */}
+        {availableSeasons.length > 0 && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            overflowX: 'auto',
+            padding: '4px 2px',
+            marginBottom: '6px',
+            scrollbarWidth: 'none'
+          }}>
+            <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+              <Calendar size={14} color="#00e5ff" /> Temporada:
+            </span>
+            <button
+              type="button"
+              onClick={() => setSeasonFilter('all')}
+              style={{
+                padding: '5px 12px',
+                borderRadius: '8px',
+                fontSize: '0.75rem',
+                fontWeight: seasonFilter === 'all' ? 800 : 600,
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                border: seasonFilter === 'all' ? '1.5px solid #00e5ff' : '1px solid rgba(255,255,255,0.08)',
+                backgroundColor: seasonFilter === 'all' ? 'rgba(0, 229, 255, 0.2)' : 'rgba(255,255,255,0.03)',
+                color: seasonFilter === 'all' ? '#00e5ff' : '#94a3b8',
+                boxShadow: seasonFilter === 'all' ? '0 0 10px rgba(0, 229, 255, 0.3)' : 'none',
+                flexShrink: 0
+              }}
+            >
+              Todas ({matches.length})
+            </button>
+            {availableSeasons.map((s) => {
+              const isSelected = seasonFilter === s.year;
+              return (
+                <button
+                  key={s.year}
+                  type="button"
+                  onClick={() => setSeasonFilter(s.year)}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: '8px',
+                    fontSize: '0.75rem',
+                    fontWeight: isSelected ? 800 : 600,
+                    cursor: 'pointer',
+                    transition: 'all 0.2s',
+                    border: isSelected ? '1.5px solid #00e5ff' : '1px solid rgba(255,255,255,0.08)',
+                    backgroundColor: isSelected ? 'rgba(0, 229, 255, 0.2)' : 'rgba(255,255,255,0.03)',
+                    color: isSelected ? '#00e5ff' : '#94a3b8',
+                    boxShadow: isSelected ? '0 0 10px rgba(0, 229, 255, 0.3)' : 'none',
+                    flexShrink: 0
+                  }}
+                >
+                  {s.year} {s.isCurrent ? '• Atual' : ''} ({s.matchCount})
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {displayedMatches.length > 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            {matches.map((match) => {
+            {displayedMatches.map((match) => {
               const isExpanded = expandedMatchIds.has(match.id);
               const formattedDate = match.match_date.split('-').reverse().join('/');
               const totalPlayers = match.match_players?.length || 0;
@@ -2076,7 +2156,7 @@ export default function Partidas({ mode = 'partidas', userRole, can }: PartidasP
           </div>
         ) : (
           <div className="dashboard-card dashboard-card--neon" style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-            Nenhuma partida registrada.
+            Nenhuma partida registrada{seasonFilter !== 'all' ? ` para a temporada ${seasonFilter}.` : '.'}
           </div>
         )}
       </div>

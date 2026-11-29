@@ -36,7 +36,12 @@ vi.mock('../lib/supabase', () => ({
       subscribe: vi.fn(),
     }),
     removeChannel: vi.fn(),
-    rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
+    rpc: vi.fn().mockImplementation((fnName: string, _args: any) => {
+      if (fnName === 'public.can_manage_seasons' || fnName === 'can_manage_seasons') {
+        return Promise.resolve({ data: true, error: null });
+      }
+      return Promise.resolve({ data: null, error: null });
+    }),
   },
 }));
 

@@ -1,10 +1,25 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { getCachedData, invalidateCache, CACHE_TTL } from '../services/dataCache';
-import { DollarSign, Save, AlertCircle, Check, ClipboardList, History, ChevronDown, ChevronUp, FileText, Users, User, Shield, Plus, X, Loader2, Eye, EyeOff } from 'lucide-react';
+import { DollarSign, Save, AlertCircle, Check, ClipboardList, History, ChevronDown, ChevronUp, FileText, Users, User, Shield, Plus, X, Loader2, Eye, EyeOff, Calendar, Trophy, Lock, Edit3, Sparkles, CheckCircle2, Clock } from 'lucide-react';
 import LancarHistoricoManual from './LancarHistoricoManual';
 import ImportarPlanilha from './ImportarPlanilha';
 import type { AssistantPermissions } from '../App';
+import { getSelectedSeason, setSelectedSeason, onSeasonChange, getAvailableSeasons, type SeasonInfo } from '../utils/seasonUtils';
+import {
+  fetchSeasonsData,
+  finalizeSeason,
+  openSeasonEdition,
+  saveSeasonEdition,
+  cancelSeasonEdition,
+  reopenSeason,
+  fetchSeasonAuditHistory,
+  calculateSeasonSummary,
+  type SeasonRecord,
+  type SeasonAuditLog,
+  type SeasonSummaryReport,
+  type SeasonStatus
+} from '../services/seasonService';
 
 interface ConfiguracoesProps {
   userRole: 'admin' | 'assistant' | 'visitor' | 'treasurer';
@@ -13,6 +28,8 @@ interface ConfiguracoesProps {
   setAssistantPermissions: React.Dispatch<React.SetStateAction<AssistantPermissions>>;
   appLogoUrl: string | null;
   setAppLogoUrl: React.Dispatch<React.SetStateAction<string | null>>;
+  selectedSeason?: string;
+  onSelectSeason?: (season: string) => void;
 }
 
 interface AssistantProfile {
@@ -22,13 +39,42 @@ interface AssistantProfile {
   created_at: string;
 }
 
+const SEASON_PERMISSIONS_CONFIG = [
+  {
+    key: 'view_seasons' as const,
+    label: 'Visualizar Temporadas e Histórico',
+    description: 'Permite consultar temporadas, rankings anuais e relatórios oficiais',
+    defaultVal: true,
+  },
+  {
+    key: 'finalize_season' as const,
+    label: 'Finalizar e Criar Temporadas',
+    description: 'Permite encerrar o ano atual e abrir uma nova temporada',
+    defaultVal: false,
+  },
+  {
+    key: 'edit_season' as const,
+    label: 'Editar Temporada Finalizada',
+    description: 'Permite abrir, alterar e salvar/cancelar edições em temporadas encerradas',
+    defaultVal: false,
+  },
+  {
+    key: 'reopen_season' as const,
+    label: 'Reabrir Temporada',
+    description: 'Permite reabrir formalmente uma temporada já finalizada',
+    defaultVal: false,
+  },
+];
+
 export default function Configuracoes({
   userRole: _userRole,
   can: _can,
   assistantPermissions,
   setAssistantPermissions,
   appLogoUrl,
-  setAppLogoUrl
+  setAppLogoUrl,
+  selectedSeason,
+  onSelectSeason
 }: ConfiguracoesProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -41,6 +87,22 @@ export default function Configuracoes({
   const [activeSection, setActiveSection] = useState<null | 'manual_history' | 'import_spreadsheet'>(null);
   const [isAjustesOpen, setIsAjustesOpen] = useState(false);
   const [isUsersOpen, setIsUsersOpen] = useState(false);
+  const [isTemporadasOpen, setIsTemporadasOpen] = useState(false);
+  const [isLogoOpen, setIsLogoOpen] = useState(false);
+  const [isDataToolsOpen, setIsDataToolsOpen] = useState(false);
+  const [activeSeason, setActiveSeason] = useState<string>(() => selectedSeason || getSelectedSeason());
+  const [availableSeasons, setAvailableSeasons] = useState<SeasonInfo[]>([]);
+  const [seasonFeedback, setSeasonFeedback] = useState<string | null>(null);
+
+  // Estados do Sistema de Temporadas e Encerramento Administrativo
+  const [seasonsData, setSeasonsData] = useState<SeasonRecord[]>([]);
+  const [allMatchesData, setAllMatchesData] = useState<any[]>([]);
+  const [finalizeModalSeason, setFinalizeModalSeason] = useState<SeasonRecord | null>(null);
+  const [summaryPreview, setSummaryPreview] = useState<SeasonSummaryReport | null>(null);
+  const [finalizingSeason, setFinalizingSeason] = useState(false);
+  const [editionModeSeason, setEditionModeSeason] = useState<string | null>(null);
+  const [reportModalSeason, setReportModalSeason] = useState<SeasonRecord | null>(null);
+  const [auditLogs, setAuditLogs] = useState<SeasonAuditLog[]>([]);
 
   // User management state
   const [assistants, setAssistants] = useState<AssistantProfile[]>([]);
@@ -71,6 +133,7 @@ export default function Configuracoes({
     manage_monthly_payments: false,
     create_notices: false, edit_notices: false, delete_notices: false,
     import_history: false, adjust_balance: false,
+    view_seasons: true, finalize_season: false, edit_season: false, reopen_season: false
   });
   const [savingPerms, setSavingPerms] = useState(false);
 
@@ -127,6 +190,174 @@ export default function Configuracoes({
     }
     const val = parseFloat(digits) / 100;
     setter(formatCurrencyBRL(val));
+  };
+
+  // Temporadas: carregar lista de temporadas e sincronizar estado ativo
+  const reloadSeasonsData = async () => {
+    try {
+      const matchesData = await getCachedData('matches_with_stats', async () => {
+        const { data } = await supabase.from('matches').select(`
+          *,
+          match_players (*, player:players (*)),
+          match_player_stats (*)
+        `).order('match_date', { ascending: false });
+        return data || [];
+      }, CACHE_TTL.matches);
+      const matches = matchesData || [];
+      setAllMatchesData(matches);
+      setAvailableSeasons(getAvailableSeasons(matches));
+      const sRecords = await fetchSeasonsData(matches);
+      setSeasonsData(sRecords);
+    } catch (err) {
+      console.error('Erro ao carregar temporadas disponíveis:', err);
+    }
+  };
+
+  useEffect(() => {
+    reloadSeasonsData();
+    const handleStatusChange = () => {
+      reloadSeasonsData();
+    };
+    window.addEventListener('rda_season_status_changed', handleStatusChange);
+    return () => window.removeEventListener('rda_season_status_changed', handleStatusChange);
+  }, []);
+
+  useEffect(() => {
+    if (selectedSeason) {
+      setActiveSeason(selectedSeason);
+    }
+    const unsub = onSeasonChange((s) => {
+      setActiveSeason(s);
+    });
+    return () => unsub();
+  }, [selectedSeason]);
+
+  const handleSeasonSelect = (year: string) => {
+    setActiveSeason(year);
+    setSelectedSeason(year);
+    onSelectSeason?.(year);
+    setSeasonFeedback(`Temporada ${year} selecionada! Os indicadores do Dashboard e Ranking foram sincronizados.`);
+    setTimeout(() => setSeasonFeedback(null), 4000);
+  };
+
+  const handleOpenFinalizeModal = (s: SeasonRecord) => {
+    const summary = calculateSeasonSummary(s.year, allMatchesData);
+    setSummaryPreview(summary);
+    setFinalizeModalSeason(s);
+  };
+
+  const handleConfirmFinalize = async () => {
+    if (!finalizeModalSeason || !summaryPreview) return;
+    setFinalizingSeason(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const adminName = adminEmail ? adminEmail.split('@')[0] : 'Administrador RDA';
+      const adminId = user?.id || 'admin-local';
+
+      await finalizeSeason(finalizeModalSeason.year, { id: adminId, name: adminName }, summaryPreview, 'Encerramento oficial da temporada');
+      setSeasonFeedback(`Temporada ${finalizeModalSeason.year} finalizada com sucesso! Relatório oficial gerado.`);
+      setFinalizeModalSeason(null);
+      setSummaryPreview(null);
+      await reloadSeasonsData();
+    } catch (err: any) {
+      console.error('Erro ao finalizar temporada:', err);
+      alert(err.message || 'Erro ao finalizar temporada. Tente novamente.');
+    } finally {
+      setFinalizingSeason(false);
+    }
+  };
+
+  const handleOpenEdition = async (year: string) => {
+    const reason = prompt(`Informe a justificativa obrigatória para abrir a temporada ${year} em modo de edição:`);
+    if (!reason || !reason.trim()) {
+      alert('Operação cancelada: a justificativa é obrigatória para abrir o modo de edição.');
+      return;
+    }
+
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const adminName = adminEmail ? adminEmail.split('@')[0] : 'Administrador RDA';
+      const adminId = user?.id || 'admin-local';
+
+      await openSeasonEdition(year, { id: adminId, name: adminName }, reason.trim());
+      setEditionModeSeason(year);
+      setSeasonFeedback(`Temporada ${year} está em modo de edição administrativa.`);
+      await reloadSeasonsData();
+    } catch (err: any) {
+      console.error('Erro ao abrir edição de temporada:', err);
+      alert(err.message || 'Erro ao abrir modo de edição.');
+    }
+  };
+
+  const handleSaveEdition = async (year: string) => {
+    const reason = prompt(`Informe a justificativa das alterações salvas na temporada ${year}:`);
+    if (!reason || !reason.trim()) {
+      alert('Operação cancelada: a justificativa é obrigatória para salvar as alterações da edição.');
+      return;
+    }
+
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const adminName = adminEmail ? adminEmail.split('@')[0] : 'Administrador RDA';
+      const adminId = user?.id || 'admin-local';
+
+      const currentSeason = seasonsData.find(s => s.year === year);
+      const newSummary = calculateSeasonSummary(year, allMatchesData);
+
+      await saveSeasonEdition(year, { id: adminId, name: adminName }, newSummary, currentSeason?.summary_report || null, reason.trim());
+      setEditionModeSeason(null);
+      setSeasonFeedback(`Alterações da temporada ${year} salvas com sucesso! Novo relatório gerado.`);
+      await reloadSeasonsData();
+    } catch (err: any) {
+      console.error('Erro ao salvar alterações da edição:', err);
+      alert(err.message || 'Erro ao salvar alterações da edição.');
+    }
+  };
+
+  const handleCancelEdition = async (year: string) => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const adminName = adminEmail ? adminEmail.split('@')[0] : 'Administrador RDA';
+      const adminId = user?.id || 'admin-local';
+      await cancelSeasonEdition(year, { id: adminId, name: adminName }, 'Edição cancelada pelo usuário');
+      setEditionModeSeason(null);
+      setSeasonFeedback(`Modo de edição da temporada ${year} cancelado.`);
+      await reloadSeasonsData();
+    } catch (err: any) {
+      console.error('Erro ao cancelar edição:', err);
+      alert(err.message || 'Erro ao cancelar edição.');
+    }
+  };
+
+  const handleReopenSeason = async (year: string) => {
+    const reason = prompt(`Informe a justificativa obrigatória para reabertura formal da temporada ${year}:`);
+    if (!reason || !reason.trim()) {
+      alert('Operação cancelada: a justificativa é obrigatória para reabertura formal.');
+      return;
+    }
+
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const adminName = adminEmail ? adminEmail.split('@')[0] : 'Administrador RDA';
+      const adminId = user?.id || 'admin-local';
+
+      await reopenSeason(year, { id: adminId, name: adminName }, reason.trim());
+      setSeasonFeedback(`Temporada ${year} reaberta com sucesso! Status alterado para Em Andamento.`);
+      await reloadSeasonsData();
+    } catch (err: any) {
+      console.error('Erro ao reabrir temporada:', err);
+      alert(err.message || 'Erro ao reabrir temporada.');
+    }
+  };
+
+  const handleOpenReportModal = async (s: SeasonRecord) => {
+    setReportModalSeason(s);
+    try {
+      const logs = await fetchSeasonAuditHistory(s.year);
+      setAuditLogs(logs);
+    } catch (err) {
+      console.error('Erro ao carregar histórico de auditoria:', err);
+    }
   };
 
   // Load settings from Supabase
@@ -392,6 +623,10 @@ export default function Configuracoes({
         delete_notices: perms.delete_notices ?? false,
         import_history: perms.import_history ?? false,
         adjust_balance: perms.adjust_balance ?? false,
+        view_seasons: perms.view_seasons ?? true,
+        finalize_season: perms.finalize_season ?? false,
+        edit_season: perms.edit_season ?? false,
+        reopen_season: perms.reopen_season ?? false,
       });
     } else {
       setEditPerms({
@@ -402,6 +637,10 @@ export default function Configuracoes({
         manage_monthly_payments: false,
         create_notices: false, edit_notices: false, delete_notices: false,
         import_history: false, adjust_balance: false,
+        view_seasons: true,
+        finalize_season: false,
+        edit_season: false,
+        reopen_season: false,
       });
     }
   };
@@ -697,6 +936,400 @@ export default function Configuracoes({
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '4px' }}>Gerencie as regras e valores padrão do RDA.</p>
       </div>
 
+      {/* CARD DE TEMPORADAS E HISTÓRICO */}
+      <section className="dashboard-card dashboard-card--neon" style={{ gap: isTemporadasOpen ? '16px' : '0' }}>
+        <div
+          className="card-header"
+          onClick={() => setIsTemporadasOpen(!isTemporadasOpen)}
+          style={{ cursor: 'pointer', userSelect: 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+        >
+          <span className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Calendar size={18} style={{ color: '#00e5ff' }} /> Temporadas e Histórico
+          </span>
+          {isTemporadasOpen ? (
+            <ChevronUp size={20} style={{ color: 'var(--text-muted)' }} />
+          ) : (
+            <ChevronDown size={20} style={{ color: 'var(--text-muted)' }} />
+          )}
+        </div>
+
+        {isTemporadasOpen && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <span style={{ fontSize: '0.78rem', color: '#00e5ff', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                SELEÇÃO E CONSULTA DE TEMPORADAS DO RDA
+              </span>
+              <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.4 }}>
+                Selecione uma temporada para consultar seus indicadores, estatísticas e rankings históricos correspondentes no Dashboard e no Ranking Geral.
+              </p>
+            </div>
+
+            {seasonFeedback && (
+              <div style={{
+                padding: '10px 14px',
+                borderRadius: '8px',
+                backgroundColor: 'rgba(0, 230, 118, 0.12)',
+                border: '1px solid rgba(0, 230, 118, 0.4)',
+                color: '#00e676',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}>
+                <Check size={16} /> {seasonFeedback}
+              </div>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '14px' }}>
+              {(seasonsData.length > 0 ? seasonsData : availableSeasons.map(a => ({
+                id: a.year,
+                year: a.year,
+                status: (a.isCurrent ? 'in_progress' : 'awaiting_closure') as SeasonStatus,
+                start_date: `${a.year}-01-01`,
+                end_date: null,
+                closed_at: null,
+                closed_by: null,
+                closed_by_name: null,
+                summary_report: null,
+                matchCount: a.matchCount,
+                totalGoals: 0,
+                totalAssists: 0,
+                isCurrent: a.isCurrent
+              }))).map((s) => {
+                const isSelected = activeSeason === s.year;
+                const isFinalized = s.status === 'finalized';
+                const isEditing = s.status === 'in_edition' || editionModeSeason === s.year;
+                const canFinalize = _userRole === 'admin' || _can('finalize_season');
+                const canEdit = _userRole === 'admin' || _can('edit_season');
+                const canReopen = _userRole === 'admin' || _can('reopen_season');
+                const canViewSeasons = _userRole === 'admin' || _can('view_seasons');
+
+                const getStatusInfo = (status: SeasonStatus) => {
+                  switch (status) {
+                    case 'finalized':
+                      return {
+                        label: 'FINALIZADA',
+                        color: '#00e5ff',
+                        bg: 'rgba(0, 229, 255, 0.15)',
+                        border: '1px solid #00e5ff',
+                        glow: 'rgba(0, 229, 255, 0.35)',
+                        icon: <CheckCircle2 size={13} color="#00e5ff" />
+                      };
+                    case 'in_edition':
+                      return {
+                        label: 'EM EDIÇÃO',
+                        color: '#c084fc',
+                        bg: 'rgba(168, 85, 247, 0.15)',
+                        border: '1px solid #a855f7',
+                        glow: 'rgba(168, 85, 247, 0.35)',
+                        icon: <Edit3 size={13} color="#c084fc" />
+                      };
+                    case 'in_progress':
+                      return {
+                        label: 'EM ANDAMENTO',
+                        color: '#00e676',
+                        bg: 'rgba(0, 230, 118, 0.15)',
+                        border: '1px solid #00e676',
+                        glow: 'rgba(0, 230, 118, 0.35)',
+                        icon: <Sparkles size={13} color="#00e676" />
+                      };
+                    case 'awaiting_closure':
+                    default:
+                      return {
+                        label: 'AGUARDANDO ENCERRAMENTO',
+                        color: '#fbbf24',
+                        bg: 'rgba(251, 191, 36, 0.15)',
+                        border: '1px solid #fbbf24',
+                        glow: 'rgba(251, 191, 36, 0.35)',
+                        icon: <Clock size={13} color="#fbbf24" />
+                      };
+                  }
+                };
+
+                const statusInfo = getStatusInfo(s.status);
+
+                return (
+                  <div
+                    key={s.year}
+                    style={{
+                      padding: '18px',
+                      borderRadius: '14px',
+                      transition: 'all 0.25s ease',
+                      backgroundColor: isSelected ? 'rgba(6, 32, 75, 0.95)' : 'rgba(10, 25, 47, 0.65)',
+                      border: isSelected ? '2px solid #00e5ff' : '1px solid rgba(0, 229, 255, 0.2)',
+                      boxShadow: isSelected
+                        ? '0 0 25px rgba(0, 229, 255, 0.35), inset 0 0 16px rgba(0, 229, 255, 0.15)'
+                        : '0 4px 20px rgba(0,0,0,0.4)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '12px',
+                      position: 'relative'
+                    }}
+                  >
+                    {/* Top Row: Year & Status Badge */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <Calendar size={20} color={isSelected ? '#00e5ff' : '#94a3b8'} />
+                        <span style={{ fontSize: '1.3rem', fontWeight: 900, color: '#ffffff' }}>
+                          Temporada {s.year}
+                        </span>
+                      </div>
+
+                      <div style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        fontSize: '0.68rem',
+                        fontWeight: 900,
+                        letterSpacing: '0.04em',
+                        backgroundColor: statusInfo.bg,
+                        border: statusInfo.border,
+                        color: statusInfo.color,
+                        boxShadow: `0 0 10px ${statusInfo.glow}`
+                      }}>
+                        {statusInfo.icon}
+                        {statusInfo.label}
+                      </div>
+                    </div>
+
+                    {/* Stats Grid */}
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, 1fr)',
+                      gap: '6px',
+                      padding: '8px 10px',
+                      backgroundColor: 'rgba(0,0,0,0.25)',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(255,255,255,0.05)',
+                      textAlign: 'center'
+                    }}>
+                      <div>
+                        <span style={{ fontSize: '1rem', fontWeight: 800, color: '#00e5ff', display: 'block' }}>{s.matchCount}</span>
+                        <span style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'uppercase' }}>Partidas</span>
+                      </div>
+                      <div>
+                        <span style={{ fontSize: '1rem', fontWeight: 800, color: '#22c55e', display: 'block' }}>{s.totalGoals}</span>
+                        <span style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'uppercase' }}>Gols</span>
+                      </div>
+                      <div>
+                        <span style={{ fontSize: '1rem', fontWeight: 800, color: '#3b82f6', display: 'block' }}>{s.totalAssists}</span>
+                        <span style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'uppercase' }}>Assists</span>
+                      </div>
+                    </div>
+
+                    {/* Dates & Responsible */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>Data Início:</span>
+                        <span style={{ color: '#fff', fontWeight: 600 }}>{s.start_date ? s.start_date.split('-').reverse().join('/') : '—'}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>Encerramento:</span>
+                        <span style={{ color: isFinalized ? '#00e5ff' : 'var(--text-muted)', fontWeight: 600 }}>
+                          {s.closed_at ? new Date(s.closed_at).toLocaleDateString('pt-BR') : (isFinalized ? 'Concluído' : 'Em aberto')}
+                        </span>
+                      </div>
+                      {s.closed_by_name && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span>Responsável:</span>
+                          <span style={{ color: '#fff', fontWeight: 600 }}>{s.closed_by_name}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Mode in Edition Banner */}
+                    {isEditing && (
+                      <div style={{
+                        padding: '10px 12px',
+                        borderRadius: '8px',
+                        backgroundColor: 'rgba(168, 85, 247, 0.15)',
+                        border: '1px solid #a855f7',
+                        color: '#c084fc',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px'
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <Edit3 size={14} /> MODO DE EDIÇÃO ADMINISTRATIVA ATIVO
+                        </div>
+                        <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEdition(s.year)}
+                            style={{
+                              flex: 1,
+                              padding: '6px',
+                              borderRadius: '6px',
+                              backgroundColor: '#a855f7',
+                              border: 'none',
+                              color: '#fff',
+                              fontSize: '0.75rem',
+                              fontWeight: 800,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Salvar Alterações
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCancelEdition(s.year)}
+                            style={{
+                              flex: 1,
+                              padding: '6px',
+                              borderRadius: '6px',
+                              backgroundColor: 'rgba(255,255,255,0.08)',
+                              border: '1px solid rgba(255,255,255,0.2)',
+                              color: '#fff',
+                              fontSize: '0.75rem',
+                              fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Actions Toolbar */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
+                      {/* Botão Selecionar para Consulta */}
+                      <button
+                        type="button"
+                        onClick={() => handleSeasonSelect(s.year)}
+                        style={{
+                          width: '100%',
+                          padding: '8px 12px',
+                          borderRadius: '8px',
+                          fontSize: '0.78rem',
+                          fontWeight: isSelected ? 800 : 700,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px',
+                          transition: 'all 0.2s',
+                          border: isSelected ? '1.5px solid #00e5ff' : '1px solid rgba(255,255,255,0.1)',
+                          backgroundColor: isSelected ? 'rgba(0, 229, 255, 0.25)' : 'rgba(255,255,255,0.03)',
+                          color: isSelected ? '#00e5ff' : '#94a3b8',
+                          boxShadow: isSelected ? '0 0 10px rgba(0, 229, 255, 0.3)' : 'none'
+                        }}
+                      >
+                        {isSelected ? <Check size={14} /> : <Calendar size={14} />}
+                        {isSelected ? 'Temporada Ativa para Consulta' : 'Selecionar Temporada'}
+                      </button>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(85px, 1fr))', gap: '6px' }}>
+                        {/* Botão Finalizar Temporada */}
+                        {canFinalize && !isFinalized && !isEditing && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenFinalizeModal(s)}
+                            style={{
+                              padding: '7px 10px',
+                              borderRadius: '8px',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '4px',
+                              border: '1px solid #fbbf24',
+                              backgroundColor: 'rgba(251, 191, 36, 0.15)',
+                              color: '#fbbf24'
+                            }}
+                          >
+                            <Lock size={12} /> Finalizar
+                          </button>
+                        )}
+
+                        {/* Botão Editar Temporada */}
+                        {canEdit && isFinalized && !isEditing && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdition(s.year)}
+                            style={{
+                              padding: '7px 10px',
+                              borderRadius: '8px',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '4px',
+                              border: '1px solid #c084fc',
+                              backgroundColor: 'rgba(168, 85, 247, 0.15)',
+                              color: '#c084fc'
+                            }}
+                          >
+                            <Edit3 size={12} /> Editar
+                          </button>
+                        )}
+
+                        {/* Botão Reabrir Temporada */}
+                        {canReopen && isFinalized && !isEditing && (
+                          <button
+                            type="button"
+                            onClick={() => handleReopenSeason(s.year)}
+                            style={{
+                              padding: '7px 10px',
+                              borderRadius: '8px',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '4px',
+                              border: '1px solid #38bdf8',
+                              backgroundColor: 'rgba(56, 189, 248, 0.15)',
+                              color: '#38bdf8'
+                            }}
+                          >
+                            <Sparkles size={12} /> Reabrir
+                          </button>
+                        )}
+
+                        {/* Botão Ver Relatório Oficial */}
+                        {canViewSeasons && (isFinalized || s.summary_report) && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReportModal(s)}
+                            style={{
+                              padding: '7px 10px',
+                              borderRadius: '8px',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '4px',
+                              border: '1px solid #00e5ff',
+                              backgroundColor: 'rgba(0, 229, 255, 0.12)',
+                              color: '#00e5ff'
+                            }}
+                          >
+                            <FileText size={12} /> Relatório
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* CARD DE AJUSTE DE VALORES */}
       <section className="dashboard-card dashboard-card--neon" style={{ gap: isAjustesOpen ? '16px' : '0' }}>
         <div
@@ -922,105 +1555,118 @@ export default function Configuracoes({
 
 
       {/* SEÇÃO: LOGO DO RDA */}
-      <section className="dashboard-card dashboard-card--neon" style={{ gap: '16px' }}>
-        <div className="card-header">
+      <section className="dashboard-card dashboard-card--neon" style={{ gap: isLogoOpen ? '16px' : '0' }}>
+        <div
+          className="card-header"
+          onClick={() => setIsLogoOpen(!isLogoOpen)}
+          style={{ cursor: 'pointer', userSelect: 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+        >
           <span className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             🖼️ Logo do RDA
           </span>
-        </div>
-
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.83rem', margin: 0 }}>
-          Envie a imagem que será mostrada no topo de todas as telas (Formatos: PNG, JPG, JPEG, WEBP até 5MB).
-        </p>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <img
-            src={appLogoUrl || "/logo.jpg"}
-            alt="Logo RDA"
-            style={{ maxWidth: '120px', maxHeight: '50px', borderRadius: '8px', objectFit: 'contain', border: '1px solid rgba(255,255,255,0.08)' }}
-          />
-
-          <label
-            style={{
-              padding: '10px 14px',
-              backgroundColor: 'rgba(255,255,255,0.03)',
-              border: '1px solid rgba(255,255,255,0.08)',
-              borderRadius: '12px',
-              color: 'var(--text-primary)',
-              fontWeight: 700,
-              fontSize: '0.82rem',
-              cursor: 'pointer',
-              transition: 'var(--transition)'
-            }}
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.08)'}
-            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.03)'}
-          >
-            <span>Upload Logo</span>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                if (file.size > 2 * 1024 * 1024) {
-                  alert('O arquivo deve ter no máximo 2MB.');
-                  return;
-                }
-                try {
-                  setSaving(true);
-                  // Converter para base64 e salvar direto na tabela settings
-                  const base64 = await new Promise<string>((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = () => resolve(reader.result as string);
-                    reader.onerror = reject;
-                    reader.readAsDataURL(file);
-                  });
-
-                  const { error: settingsError } = await supabase
-                    .from('settings')
-                    .update({ app_logo_url: base64 })
-                    .eq('id', 'default');
-                  if (settingsError) throw settingsError;
-
-                  setAppLogoUrl(base64);
-                  alert('Logo enviada e salva com sucesso!');
-                } catch (err: any) {
-                  console.error('Erro no upload da logo:', err);
-                  alert('Erro ao enviar a logo: ' + (err.message || JSON.stringify(err)));
-                } finally {
-                  setSaving(false);
-                }
-              }}
-              style={{ display: 'none' }}
-            />
-          </label>
-
-          {appLogoUrl && (
-            <button
-              onClick={async () => {
-                if (!confirm('Deseja remover a logo personalizada?')) return;
-                try {
-                  setSaving(true);
-                  const { error: settingsError } = await supabase
-                    .from('settings')
-                    .update({ app_logo_url: null })
-                    .eq('id', 'default');
-                  if (settingsError) throw settingsError;
-                  setAppLogoUrl(null);
-                  alert('Logo personalizada removida!');
-                } catch (err: any) {
-                  console.error('Erro ao remover logo:', err);
-                  alert('Erro ao remover logo.');
-                } finally {
-                  setSaving(false);
-                }
-              }}
-              style={{ padding: '10px 14px', backgroundColor: 'rgba(239,68,68,0.05)', border: '1px solid rgba(239,68,68,0.15)', color: '#ef4444', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer' }}
-            >
-              Remover
-            </button>
+          {isLogoOpen ? (
+            <ChevronUp size={20} style={{ color: 'var(--text-muted)' }} />
+          ) : (
+            <ChevronDown size={20} style={{ color: 'var(--text-muted)' }} />
           )}
         </div>
+
+        {isLogoOpen && (
+          <>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.83rem', margin: 0 }}>
+              Envie a imagem que será mostrada no topo de todas as telas (Formatos: PNG, JPG, JPEG, WEBP até 5MB).
+            </p>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+              <img
+                src={appLogoUrl || "/logo.jpg"}
+                alt="Logo RDA"
+                style={{ maxWidth: '120px', maxHeight: '50px', borderRadius: '8px', objectFit: 'contain', border: '1px solid rgba(255,255,255,0.08)' }}
+              />
+
+              <label
+                style={{
+                  padding: '10px 14px',
+                  backgroundColor: 'rgba(255,255,255,0.03)',
+                  border: '1px solid rgba(255,255,255,0.08)',
+                  borderRadius: '12px',
+                  color: 'var(--text-primary)',
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                  transition: 'var(--transition)'
+                }}
+                onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.08)'}
+                onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.03)'}
+              >
+                <span>Upload Logo</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 2 * 1024 * 1024) {
+                      alert('O arquivo deve ter no máximo 2MB.');
+                      return;
+                    }
+                    try {
+                      setSaving(true);
+                      // Converter para base64 e salvar direto na tabela settings
+                      const base64 = await new Promise<string>((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(reader.result as string);
+                        reader.onerror = reject;
+                        reader.readAsDataURL(file);
+                      });
+
+                      const { error: settingsError } = await supabase
+                        .from('settings')
+                        .update({ app_logo_url: base64 })
+                        .eq('id', 'default');
+                      if (settingsError) throw settingsError;
+
+                      setAppLogoUrl(base64);
+                      alert('Logo enviada e salva com sucesso!');
+                    } catch (err: any) {
+                      console.error('Erro no upload da logo:', err);
+                      alert('Erro ao enviar a logo: ' + (err.message || JSON.stringify(err)));
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  style={{ display: 'none' }}
+                />
+              </label>
+
+              {appLogoUrl && (
+                <button
+                  onClick={async () => {
+                    if (!confirm('Deseja remover a logo personalizada?')) return;
+                    try {
+                      setSaving(true);
+                      const { error: settingsError } = await supabase
+                        .from('settings')
+                        .update({ app_logo_url: null })
+                        .eq('id', 'default');
+                      if (settingsError) throw settingsError;
+                      setAppLogoUrl(null);
+                      alert('Logo personalizada removida!');
+                    } catch (err: any) {
+                      console.error('Erro ao remover logo:', err);
+                      alert('Erro ao remover logo.');
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  style={{ padding: '10px 14px', backgroundColor: 'rgba(239,68,68,0.05)', border: '1px solid rgba(239,68,68,0.15)', color: '#ef4444', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Remover
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </section>
 
       {/* SEÇÃO: CONTROLE DE ACESSO DE ASSISTENTES (ADMIN APENAS) */}
@@ -1094,6 +1740,7 @@ export default function Configuracoes({
                         [item.key]: !isChecked
                       };
                       setAssistantPermissions(updated);
+                      localStorage.setItem('rda_assistant_permissions', JSON.stringify(updated));
                       localStorage.setItem('assistant_permissions', JSON.stringify(updated));
 
                       // Write to supabase assistant_permissions table if connected
@@ -1129,6 +1776,122 @@ export default function Configuracoes({
                 </label>
               );
             })}
+            </div>
+
+            {/* SUBSEÇÃO DEDICADA: TEMPORADAS E HISTÓRICO */}
+            <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontSize: '0.92rem', fontWeight: 800, color: '#818cf8', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    🏆 Temporadas e Histórico
+                  </span>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                    (Controles de virada de ano e consulta de temporadas)
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px' }}>
+                {SEASON_PERMISSIONS_CONFIG.map((item) => {
+                  const isChecked = assistantPermissions[item.key] !== undefined
+                    ? Boolean(assistantPermissions[item.key])
+                    : item.defaultVal;
+
+                  return (
+                    <label
+                      key={item.key}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        justifyContent: 'space-between',
+                        gap: '12px',
+                        padding: '12px 16px',
+                        backgroundColor: isChecked ? 'rgba(99,102,241,0.06)' : 'rgba(255,255,255,0.015)',
+                        border: isChecked ? '1px solid rgba(99,102,241,0.25)' : '1px solid rgba(255,255,255,0.03)',
+                        borderRadius: '12px',
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        transition: 'var(--transition)'
+                      }}
+                      onMouseEnter={(e) => e.currentTarget.style.backgroundColor = isChecked ? 'rgba(99,102,241,0.1)' : 'rgba(255,255,255,0.03)'}
+                      onMouseLeave={(e) => e.currentTarget.style.backgroundColor = isChecked ? 'rgba(99,102,241,0.06)' : 'rgba(255,255,255,0.015)'}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+                        <span style={{ fontSize: '0.85rem', fontWeight: 700, color: isChecked ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                          {item.label}
+                        </span>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px', lineHeight: 1.3 }}>
+                          {item.description}
+                        </span>
+                      </div>
+
+                      {/* Switch Toggle */}
+                      <div
+                        style={{
+                          width: '40px',
+                          height: '22px',
+                          borderRadius: '9999px',
+                          backgroundColor: isChecked ? '#6366f1' : 'rgba(255,255,255,0.15)',
+                          position: 'relative',
+                          transition: 'all 0.2s ease',
+                          flexShrink: 0,
+                          marginTop: '2px',
+                          boxShadow: isChecked ? '0 0 10px rgba(99,102,241,0.4)' : 'none'
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: '16px',
+                            height: '16px',
+                            borderRadius: '50%',
+                            backgroundColor: '#ffffff',
+                            position: 'absolute',
+                            top: '3px',
+                            left: isChecked ? '21px' : '3px',
+                            transition: 'left 0.2s ease',
+                            boxShadow: '0 1px 3px rgba(0,0,0,0.4)'
+                          }}
+                        />
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={async () => {
+                            const updated = {
+                              ...assistantPermissions,
+                              [item.key]: !isChecked
+                            };
+                            setAssistantPermissions(updated);
+                            localStorage.setItem('rda_assistant_permissions', JSON.stringify(updated));
+                            localStorage.setItem('assistant_permissions', JSON.stringify(updated));
+
+                            try {
+                              const { data: assistantProfiles } = await supabase
+                                .from('profiles')
+                                .select('id')
+                                .eq('role', 'assistant');
+
+                              if (assistantProfiles && assistantProfiles.length > 0) {
+                                for (const p of assistantProfiles) {
+                                  await supabase
+                                    .from('assistant_permissions')
+                                    .upsert({
+                                      profile_id: p.id,
+                                      ...updated,
+                                      updated_at: new Date().toISOString()
+                                    }, { onConflict: 'profile_id' });
+                                }
+                              }
+                            } catch (err) {
+                              console.error('Erro ao salvar permissões no banco:', err);
+                            }
+                          }}
+                          style={{ display: 'none' }}
+                        />
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
             </>
           )}
@@ -1250,6 +2013,110 @@ export default function Configuracoes({
                             </label>
                           );
                         })}
+                      </div>
+
+                      {/* SUBSEÇÃO DEDICADA: TEMPORADAS E HISTÓRICO DO TESOUREIRO */}
+                      <div style={{ marginTop: '8px', paddingTop: '14px', borderTop: '1px solid rgba(251,191,36,0.15)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <span style={{ fontSize: '0.88rem', fontWeight: 800, color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              🏆 Temporadas e Histórico
+                            </span>
+                            <span style={{ fontSize: '0.70rem', color: 'var(--text-muted)' }}>
+                              (Permissões delegadas de temporadas para {treasurer.name})
+                            </span>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px' }}>
+                          {SEASON_PERMISSIONS_CONFIG.map((item) => {
+                            const isChecked = perms[item.key] !== undefined
+                              ? Boolean(perms[item.key])
+                              : item.defaultVal;
+
+                            return (
+                              <label
+                                key={item.key}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'flex-start',
+                                  justifyContent: 'space-between',
+                                  gap: '12px',
+                                  padding: '12px 14px',
+                                  backgroundColor: isChecked ? 'rgba(251,191,36,0.06)' : 'rgba(255,255,255,0.02)',
+                                  border: isChecked ? '1px solid rgba(251,191,36,0.25)' : '1px solid rgba(255,255,255,0.04)',
+                                  borderRadius: '12px',
+                                  cursor: 'pointer',
+                                  userSelect: 'none',
+                                  transition: 'var(--transition)'
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.backgroundColor = isChecked ? 'rgba(251,191,36,0.1)' : 'rgba(255,255,255,0.04)'}
+                                onMouseLeave={(e) => e.currentTarget.style.backgroundColor = isChecked ? 'rgba(251,191,36,0.06)' : 'rgba(255,255,255,0.02)'}
+                              >
+                                <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+                                  <span style={{ fontSize: '0.84rem', fontWeight: 700, color: isChecked ? '#fff' : 'var(--text-secondary)' }}>
+                                    {item.label}
+                                  </span>
+                                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px', lineHeight: 1.3 }}>
+                                    {item.description}
+                                  </span>
+                                </div>
+
+                                {/* Switch Toggle */}
+                                <div
+                                  style={{
+                                    width: '40px',
+                                    height: '22px',
+                                    borderRadius: '9999px',
+                                    backgroundColor: isChecked ? '#fbbf24' : 'rgba(255,255,255,0.15)',
+                                    position: 'relative',
+                                    transition: 'all 0.2s ease',
+                                    flexShrink: 0,
+                                    marginTop: '2px',
+                                    boxShadow: isChecked ? '0 0 10px rgba(251,191,36,0.4)' : 'none'
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      width: '16px',
+                                      height: '16px',
+                                      borderRadius: '50%',
+                                      backgroundColor: isChecked ? '#1a1a1a' : '#ffffff',
+                                      position: 'absolute',
+                                      top: '3px',
+                                      left: isChecked ? '21px' : '3px',
+                                      transition: 'left 0.2s ease',
+                                      boxShadow: '0 1px 3px rgba(0,0,0,0.4)'
+                                    }}
+                                  />
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={async () => {
+                                      const updated = { ...perms, [item.key]: !isChecked };
+                                      const newMap = new Map(treasurerPermissionsMap);
+                                      newMap.set(treasurer.id, updated);
+                                      setTreasurerPermissionsMap(newMap);
+
+                                      try {
+                                        await supabase
+                                          .from('treasurer_permissions')
+                                          .upsert({
+                                            profile_id: treasurer.id,
+                                            ...updated,
+                                            updated_at: new Date().toISOString()
+                                          }, { onConflict: 'profile_id' });
+                                      } catch (err) {
+                                        console.error('Erro ao salvar permissões de tesoureiro no banco:', err);
+                                      }
+                                    }}
+                                    style={{ display: 'none' }}
+                                  />
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
                   );
@@ -1679,69 +2546,81 @@ export default function Configuracoes({
       )}
 
       {/* ── FERRAMENTAS DE DADOS ── */}
-
-      <section className="dashboard-card dashboard-card--neon" style={{ gap: '12px' }}>
-        <div className="card-header">
+      <section className="dashboard-card dashboard-card--neon" style={{ gap: isDataToolsOpen ? '16px' : '0' }}>
+        <div
+          className="card-header"
+          onClick={() => setIsDataToolsOpen(!isDataToolsOpen)}
+          style={{ cursor: 'pointer', userSelect: 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+        >
           <span className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <ClipboardList size={18} style={{ color: '#818cf8' }} /> Ferramentas de Dados
           </span>
+          {isDataToolsOpen ? (
+            <ChevronUp size={20} style={{ color: 'var(--text-muted)' }} />
+          ) : (
+            <ChevronDown size={20} style={{ color: 'var(--text-muted)' }} />
+          )}
         </div>
 
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.83rem', margin: 0 }}>
-          Importe ou lance manualmente o histórico de partidas antigas do RDA.
-        </p>
+        {isDataToolsOpen && (
+          <>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.83rem', margin: 0 }}>
+              Importe ou lance manualmente o histórico de partidas antigas do RDA.
+            </p>
 
-        {/* Importar Planilha */}
-        <button
-          onClick={() => setActiveSection('import_spreadsheet')}
-          style={{
-            width: '100%',
-            padding: '12px',
-            background: 'linear-gradient(135deg, rgba(34,197,94,0.15), rgba(21,128,61,0.1))',
-            border: '1px solid rgba(34,197,94,0.3)',
-            borderRadius: '12px',
-            color: '#4ade80',
-            fontWeight: 700,
-            fontSize: '0.9rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            transition: 'var(--transition)',
-          }}
-          onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(34,197,94,0.6)'; e.currentTarget.style.backgroundColor = 'rgba(34,197,94,0.2)'; }}
-          onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(34,197,94,0.3)'; e.currentTarget.style.backgroundColor = ''; }}
-        >
-          <FileText size={17} />
-          Importar Planilha
-        </button>
+            {/* Importar Planilha */}
+            <button
+              onClick={() => setActiveSection('import_spreadsheet')}
+              style={{
+                width: '100%',
+                padding: '12px',
+                background: 'linear-gradient(135deg, rgba(34,197,94,0.15), rgba(21,128,61,0.1))',
+                border: '1px solid rgba(34,197,94,0.3)',
+                borderRadius: '12px',
+                color: '#4ade80',
+                fontWeight: 700,
+                fontSize: '0.9rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                transition: 'var(--transition)',
+              }}
+              onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(34,197,94,0.6)'; e.currentTarget.style.backgroundColor = 'rgba(34,197,94,0.2)'; }}
+              onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(34,197,94,0.3)'; e.currentTarget.style.backgroundColor = ''; }}
+            >
+              <FileText size={17} />
+              Importar Planilha
+            </button>
 
-        {/* Lançar Histórico Manualmente */}
-        <button
-          onClick={() => setActiveSection('manual_history')}
-          style={{
-            width: '100%',
-            padding: '12px',
-            background: 'linear-gradient(135deg, rgba(99,102,241,0.18), rgba(139,92,246,0.12))',
-            border: '1px solid rgba(99,102,241,0.3)',
-            borderRadius: '12px',
-            color: '#a5b4fc',
-            fontWeight: 700,
-            fontSize: '0.9rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            transition: 'var(--transition)',
-          }}
-          onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(99,102,241,0.55)'; e.currentTarget.style.backgroundColor = 'rgba(99,102,241,0.22)'; }}
-          onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(99,102,241,0.3)'; e.currentTarget.style.backgroundColor = ''; }}
-        >
-          <History size={17} />
-          Lançar Histórico Manualmente
-        </button>
+            {/* Lançar Histórico Manualmente */}
+            <button
+              onClick={() => setActiveSection('manual_history')}
+              style={{
+                width: '100%',
+                padding: '12px',
+                background: 'linear-gradient(135deg, rgba(99,102,241,0.18), rgba(139,92,246,0.12))',
+                border: '1px solid rgba(99,102,241,0.3)',
+                borderRadius: '12px',
+                color: '#a5b4fc',
+                fontWeight: 700,
+                fontSize: '0.9rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                transition: 'var(--transition)',
+              }}
+              onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(99,102,241,0.55)'; e.currentTarget.style.backgroundColor = 'rgba(99,102,241,0.22)'; }}
+              onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(99,102,241,0.3)'; e.currentTarget.style.backgroundColor = ''; }}
+            >
+              <History size={17} />
+              Lançar Histórico Manualmente
+            </button>
+          </>
+        )}
       </section>
 
       {/* ── MODAL: CRIAR ASSISTENTE ── */}
@@ -1910,6 +2789,85 @@ export default function Configuracoes({
                   </label>
                 );
               })}
+
+              {/* SUBSEÇÃO DEDICADA: TEMPORADAS E HISTÓRICO NO MODAL */}
+              <div style={{ marginTop: '8px', paddingTop: '12px', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
+                  <span style={{ fontSize: '0.88rem', fontWeight: 800, color: editingAssistantRole === 'treasurer' ? '#fbbf24' : '#818cf8', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    🏆 Temporadas e Histórico
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {SEASON_PERMISSIONS_CONFIG.map((item) => {
+                    const isChecked = editPerms[item.key] !== undefined
+                      ? Boolean(editPerms[item.key])
+                      : item.defaultVal;
+
+                    return (
+                      <label
+                        key={item.key}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          justifyContent: 'space-between',
+                          gap: '12px',
+                          padding: '10px 12px',
+                          backgroundColor: isChecked ? (editingAssistantRole === 'treasurer' ? 'rgba(251,191,36,0.06)' : 'rgba(99,102,241,0.06)') : 'rgba(255,255,255,0.02)',
+                          border: isChecked ? (editingAssistantRole === 'treasurer' ? '1px solid rgba(251,191,36,0.25)' : '1px solid rgba(99,102,241,0.25)') : '1px solid rgba(255,255,255,0.04)',
+                          borderRadius: '10px',
+                          cursor: 'pointer',
+                          userSelect: 'none'
+                        }}
+                      >
+                        <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+                          <span style={{ fontSize: '0.85rem', fontWeight: 600, color: isChecked ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                            {item.label}
+                          </span>
+                          <span style={{ fontSize: '0.70rem', color: 'var(--text-muted)', marginTop: '2px', lineHeight: 1.25 }}>
+                            {item.description}
+                          </span>
+                        </div>
+
+                        {/* Switch Toggle */}
+                        <div
+                          style={{
+                            width: '38px',
+                            height: '20px',
+                            borderRadius: '9999px',
+                            backgroundColor: isChecked ? (editingAssistantRole === 'treasurer' ? '#fbbf24' : '#6366f1') : 'rgba(255,255,255,0.15)',
+                            position: 'relative',
+                            transition: 'all 0.2s ease',
+                            flexShrink: 0,
+                            marginTop: '2px',
+                            boxShadow: isChecked ? (editingAssistantRole === 'treasurer' ? '0 0 8px rgba(251,191,36,0.4)' : '0 0 8px rgba(99,102,241,0.4)') : 'none'
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: '14px',
+                              height: '14px',
+                              borderRadius: '50%',
+                              backgroundColor: (isChecked && editingAssistantRole === 'treasurer') ? '#1a1a1a' : '#ffffff',
+                              position: 'absolute',
+                              top: '3px',
+                              left: isChecked ? '21px' : '3px',
+                              transition: 'left 0.2s ease',
+                              boxShadow: '0 1px 3px rgba(0,0,0,0.4)'
+                            }}
+                          />
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => setEditPerms(prev => ({ ...prev, [item.key]: !isChecked }))}
+                            style={{ display: 'none' }}
+                          />
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             <button onClick={savePermissions} disabled={savingPerms}
@@ -2176,6 +3134,358 @@ export default function Configuracoes({
             <button onClick={handleUpdateCredentials} disabled={editingCredentials}
               style={{ padding: '12px', borderRadius: '10px', border: 'none', background: 'linear-gradient(135deg,#0ea5e9,#6366f1)', color: '#fff', fontSize: '0.9rem', fontWeight: 700, cursor: editingCredentials ? 'not-allowed' : 'pointer', opacity: editingCredentials ? 0.7 : 1 }}>
               {editingCredentials ? 'Salvando...' : 'Salvar Alterações'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: FINALIZAR TEMPORADA ADMINISTRATIVAMENTE ── */}
+      {finalizeModalSeason && summaryPreview && (
+        <div style={{
+          position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.85)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 9999, backdropFilter: 'blur(6px)', padding: '16px'
+        }} onClick={() => !finalizingSeason && setFinalizeModalSeason(null)}>
+          <div onClick={(e) => e.stopPropagation()} style={{
+            backgroundColor: '#0c1b33', border: '1.5px solid #00e5ff',
+            borderRadius: '20px', padding: '24px', width: 'min(500px, 100%)',
+            maxHeight: '90vh', overflowY: 'auto',
+            display: 'flex', flexDirection: 'column', gap: '16px',
+            boxShadow: '0 0 40px rgba(0, 229, 255, 0.25)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <Trophy size={24} color="#fbbf24" fill="#fbbf24" />
+                <div>
+                  <h3 style={{ color: '#fff', fontSize: '1.15rem', fontWeight: 900, margin: 0 }}>
+                    Finalizar Temporada {finalizeModalSeason.year}
+                  </h3>
+                  <span style={{ fontSize: '0.75rem', color: '#00e5ff', fontWeight: 700 }}>
+                    Encerramento Administrativo Oficial
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={() => !finalizingSeason && setFinalizeModalSeason(null)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.4 }}>
+              Revise o quadro de destaques e indicadores consolidados abaixo. Ao confirmar, a temporada será homologada como <strong>FINALIZADA</strong> e o relatório oficial correspondente será registrado.
+            </p>
+
+            {/* Destaques Consolidados da Temporada */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, 1fr)',
+              gap: '10px',
+              backgroundColor: 'rgba(0,0,0,0.3)',
+              borderRadius: '12px',
+              padding: '12px',
+              border: '1px solid rgba(255,255,255,0.06)'
+            }}>
+              <div style={{ padding: '8px', backgroundColor: 'rgba(251, 191, 36, 0.08)', borderRadius: '8px', border: '1px solid rgba(251, 191, 36, 0.2)' }}>
+                <span style={{ fontSize: '0.68rem', color: '#fbbf24', fontWeight: 800, textTransform: 'uppercase' }}>🏆 Campeão</span>
+                <span style={{ fontSize: '0.9rem', fontWeight: 800, color: '#fff', display: 'block' }}>
+                  {summaryPreview.championPlayer ? `${summaryPreview.championPlayer.name} (${summaryPreview.championPlayer.count})` : '—'}
+                </span>
+              </div>
+
+              <div style={{ padding: '8px', backgroundColor: 'rgba(156, 163, 175, 0.08)', borderRadius: '8px', border: '1px solid rgba(156, 163, 175, 0.2)' }}>
+                <span style={{ fontSize: '0.68rem', color: '#9ca3af', fontWeight: 800, textTransform: 'uppercase' }}>🥈 Vice-Campeão</span>
+                <span style={{ fontSize: '0.9rem', fontWeight: 800, color: '#fff', display: 'block' }}>
+                  {summaryPreview.vicePlayer ? `${summaryPreview.vicePlayer.name} (${summaryPreview.vicePlayer.count})` : '—'}
+                </span>
+              </div>
+
+              <div style={{ padding: '8px', backgroundColor: 'rgba(34, 197, 94, 0.08)', borderRadius: '8px', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
+                <span style={{ fontSize: '0.68rem', color: '#22c55e', fontWeight: 800, textTransform: 'uppercase' }}>⚽ Artilheiro</span>
+                <span style={{ fontSize: '0.9rem', fontWeight: 800, color: '#fff', display: 'block' }}>
+                  {summaryPreview.topScorer ? `${summaryPreview.topScorer.name} (${summaryPreview.topScorer.count} gols)` : '—'}
+                </span>
+              </div>
+
+              <div style={{ padding: '8px', backgroundColor: 'rgba(59, 130, 246, 0.08)', borderRadius: '8px', border: '1px solid rgba(59, 130, 246, 0.2)' }}>
+                <span style={{ fontSize: '0.68rem', color: '#3b82f6', fontWeight: 800, textTransform: 'uppercase' }}>👟 Assistências</span>
+                <span style={{ fontSize: '0.9rem', fontWeight: 800, color: '#fff', display: 'block' }}>
+                  {summaryPreview.topAssist ? `${summaryPreview.topAssist.name} (${summaryPreview.topAssist.count})` : '—'}
+                </span>
+              </div>
+
+              <div style={{ padding: '8px', backgroundColor: 'rgba(168, 85, 247, 0.08)', borderRadius: '8px', border: '1px solid rgba(168, 85, 247, 0.2)' }}>
+                <span style={{ fontSize: '0.68rem', color: '#a855f7', fontWeight: 800, textTransform: 'uppercase' }}>⭐ Líder Pontos</span>
+                <span style={{ fontSize: '0.9rem', fontWeight: 800, color: '#fff', display: 'block' }}>
+                  {summaryPreview.topPoints ? `${summaryPreview.topPoints.name} (${summaryPreview.topPoints.count} pts)` : '—'}
+                </span>
+              </div>
+
+              <div style={{ padding: '8px', backgroundColor: 'rgba(239, 68, 68, 0.08)', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+                <span style={{ fontSize: '0.68rem', color: '#ef4444', fontWeight: 800, textTransform: 'uppercase' }}>🧻 Ralabosta</span>
+                <span style={{ fontSize: '0.9rem', fontWeight: 800, color: '#fff', display: 'block' }}>
+                  {summaryPreview.ralabostaPlayer ? `${summaryPreview.ralabostaPlayer.name} (${summaryPreview.ralabostaPlayer.count})` : '—'}
+                </span>
+              </div>
+            </div>
+
+            {/* Totais Gerais */}
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-around',
+              padding: '10px',
+              backgroundColor: 'rgba(0, 229, 255, 0.06)',
+              borderRadius: '10px',
+              border: '1px solid rgba(0, 229, 255, 0.2)',
+              textAlign: 'center'
+            }}>
+              <div>
+                <span style={{ fontSize: '1.1rem', fontWeight: 900, color: '#00e5ff', display: 'block' }}>{summaryPreview.totalMatches}</span>
+                <span style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'uppercase' }}>Partidas</span>
+              </div>
+              <div>
+                <span style={{ fontSize: '1.1rem', fontWeight: 900, color: '#22c55e', display: 'block' }}>{summaryPreview.totalGoals}</span>
+                <span style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'uppercase' }}>Gols</span>
+              </div>
+              <div>
+                <span style={{ fontSize: '1.1rem', fontWeight: 900, color: '#3b82f6', display: 'block' }}>{summaryPreview.totalAssists}</span>
+                <span style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'uppercase' }}>Assistências</span>
+              </div>
+            </div>
+
+            <div style={{
+              padding: '10px 12px',
+              borderRadius: '8px',
+              backgroundColor: 'rgba(245, 158, 11, 0.1)',
+              border: '1px solid rgba(245, 158, 11, 0.3)',
+              color: '#fbbf24',
+              fontSize: '0.74rem',
+              lineHeight: 1.35
+            }}>
+              🛡️ <strong>Garantia de Preservação:</strong> Esta finalização não apaga partidas, não zera estatísticas e não altera valores financeiros. O histórico permanece disponível permanentemente para consulta.
+            </div>
+
+            <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
+              <button
+                type="button"
+                onClick={() => setFinalizeModalSeason(null)}
+                disabled={finalizingSeason}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  backgroundColor: 'rgba(255,255,255,0.05)',
+                  color: '#fff',
+                  fontSize: '0.85rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmFinalize}
+                disabled={finalizingSeason}
+                style={{
+                  flex: 2,
+                  padding: '12px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #00e5ff, #0088cc)',
+                  color: '#000',
+                  fontSize: '0.85rem',
+                  fontWeight: 900,
+                  cursor: finalizingSeason ? 'not-allowed' : 'pointer',
+                  opacity: finalizingSeason ? 0.7 : 1,
+                  boxShadow: '0 0 20px rgba(0, 229, 255, 0.4)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px'
+                }}
+              >
+                {finalizingSeason ? <Loader2 size={16} className="spinner" /> : <Lock size={16} />}
+                {finalizingSeason ? 'Finalizando...' : 'Confirmar Encerramento'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: RELATÓRIO OFICIAL DE ENCERRAMENTO ── */}
+      {reportModalSeason && (
+        <div style={{
+          position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.85)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 9999, backdropFilter: 'blur(6px)', padding: '16px'
+        }} onClick={() => setReportModalSeason(null)}>
+          <div onClick={(e) => e.stopPropagation()} style={{
+            backgroundColor: '#0c1b33', border: '1.5px solid #00e5ff',
+            borderRadius: '20px', padding: '24px', width: 'min(520px, 100%)',
+            maxHeight: '90vh', overflowY: 'auto',
+            display: 'flex', flexDirection: 'column', gap: '16px',
+            boxShadow: '0 0 40px rgba(0, 229, 255, 0.25)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <FileText size={24} color="#00e5ff" />
+                <div>
+                  <h3 style={{ color: '#fff', fontSize: '1.15rem', fontWeight: 900, margin: 0 }}>
+                    Relatório Oficial — Temporada {reportModalSeason.year}
+                  </h3>
+                  <span style={{ fontSize: '0.75rem', color: '#00e5ff', fontWeight: 700 }}>
+                    Documento de Homologação Esportiva RDA
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={() => setReportModalSeason(null)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Metadados de Auditoria */}
+            <div style={{
+              padding: '10px 14px',
+              backgroundColor: 'rgba(0, 229, 255, 0.08)',
+              borderRadius: '10px',
+              border: '1px solid rgba(0, 229, 255, 0.2)',
+              fontSize: '0.78rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#94a3b8' }}>Status Administrativo:</span>
+                <span style={{ color: '#00e5ff', fontWeight: 800 }}>HOMOLOGADA (FINALIZADA)</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#94a3b8' }}>Versão do Relatório:</span>
+                <span style={{ color: '#fff', fontWeight: 700 }}>Versão {reportModalSeason.summary_report?.version || 1}.0</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: '#94a3b8' }}>Data/Hora de Encerramento:</span>
+                <span style={{ color: '#fff', fontWeight: 600 }}>
+                  {reportModalSeason.closed_at ? new Date(reportModalSeason.closed_at).toLocaleString('pt-BR') : 'Data Oficial'}
+                </span>
+              </div>
+              {reportModalSeason.closed_by_name && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: '#94a3b8' }}>Homologado por:</span>
+                  <span style={{ color: '#fff', fontWeight: 600 }}>{reportModalSeason.closed_by_name}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Premiações Oficiais */}
+            {(() => {
+              const report = reportModalSeason.summary_report || calculateSeasonSummary(reportModalSeason.year, allMatchesData);
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <span style={{ fontSize: '0.78rem', color: '#00e5ff', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                    Quadro Oficial de Honra
+                  </span>
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, 1fr)',
+                    gap: '8px'
+                  }}>
+                    <div style={{ padding: '8px', backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                      <span style={{ fontSize: '0.68rem', color: '#fbbf24', fontWeight: 800 }}>🏆 Campeão da Temporada</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#fff', display: 'block' }}>
+                        {report.championPlayer ? `${report.championPlayer.name} (${report.championPlayer.count}x)` : '—'}
+                      </span>
+                    </div>
+
+                    <div style={{ padding: '8px', backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                      <span style={{ fontSize: '0.68rem', color: '#9ca3af', fontWeight: 800 }}>🥈 Vice-Campeão</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#fff', display: 'block' }}>
+                        {report.vicePlayer ? `${report.vicePlayer.name} (${report.vicePlayer.count}x)` : '—'}
+                      </span>
+                    </div>
+
+                    <div style={{ padding: '8px', backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                      <span style={{ fontSize: '0.68rem', color: '#22c55e', fontWeight: 800 }}>⚽ Artilheiro Oficial</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#fff', display: 'block' }}>
+                        {report.topScorer ? `${report.topScorer.name} (${report.topScorer.count} gols)` : '—'}
+                      </span>
+                    </div>
+
+                    <div style={{ padding: '8px', backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                      <span style={{ fontSize: '0.68rem', color: '#3b82f6', fontWeight: 800 }}>👟 Líder de Assistências</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#fff', display: 'block' }}>
+                        {report.topAssist ? `${report.topAssist.name} (${report.topAssist.count} ass.)` : '—'}
+                      </span>
+                    </div>
+
+                    <div style={{ padding: '8px', backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                      <span style={{ fontSize: '0.68rem', color: '#a855f7', fontWeight: 800 }}>⭐ Campeão por Pontos</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#fff', display: 'block' }}>
+                        {report.topPoints ? `${report.topPoints.name} (${report.topPoints.count} pts)` : '—'}
+                      </span>
+                    </div>
+
+                    <div style={{ padding: '8px', backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                      <span style={{ fontSize: '0.68rem', color: '#ef4444', fontWeight: 800 }}>🧻 Ralabosta</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#fff', display: 'block' }}>
+                        {report.ralabostaPlayer ? `${report.ralabostaPlayer.name} (${report.ralabostaPlayer.count}x)` : '—'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Histórico de Auditoria e Versões */}
+            {auditLogs.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <span style={{ fontSize: '0.74rem', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' }}>
+                  Histórico de Versões e Correções
+                </span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '120px', overflowY: 'auto' }}>
+                  {auditLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      style={{
+                        padding: '6px 10px',
+                        borderRadius: '6px',
+                        backgroundColor: 'rgba(255,255,255,0.02)',
+                        border: '1px solid rgba(255,255,255,0.05)',
+                        fontSize: '0.7rem',
+                        display: 'flex',
+                        justifyContent: 'space-between'
+                      }}
+                    >
+                      <span style={{ color: '#00e5ff', fontWeight: 700 }}>Versão {log.version} ({log.action})</span>
+                      <span style={{ color: '#9ca3af' }}>{new Date(log.created_at).toLocaleDateString('pt-BR')} por {log.performed_by_name || 'Admin'}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setReportModalSeason(null)}
+              style={{
+                width: '100%',
+                padding: '12px',
+                borderRadius: '10px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #00e5ff, #0088cc)',
+                color: '#000',
+                fontSize: '0.85rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                marginTop: '4px'
+              }}
+            >
+              Fechar Relatório
             </button>
           </div>
         </div>
