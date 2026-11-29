@@ -496,8 +496,8 @@ export const GoldCoinsHeaderIcon = () => (
 );
 
 // Ícone da Bolsa Rosa Porta-Moedas (Fiel à Imagem de Referência Oficial)
-export const PinkCoinPurseIcon = () => (
-  <svg width="44" height="40" viewBox="0 0 44 40" fill="none" style={{ filter: 'drop-shadow(0 0 10px rgba(255, 105, 180, 0.7))', flexShrink: 0 }}>
+export const PinkCoinPurseIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
+  <svg width={size} height={Math.round((size * 40) / 44)} viewBox="0 0 44 40" fill="none" style={{ filter: 'drop-shadow(0 0 6px rgba(255, 105, 180, 0.7))', flexShrink: 0 }}>
     <defs>
       <linearGradient id="purseBodyGrad" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stopColor="#ff758c" />
@@ -522,8 +522,8 @@ export const PinkCoinPurseIcon = () => (
 );
 
 // Ícone Azul com Seta Branca para Baixo (Fiel à Imagem de Referência Oficial)
-export const CyanArrowDownIcon = () => (
-  <svg width="40" height="40" viewBox="0 0 40 40" fill="none" style={{ filter: 'drop-shadow(0 0 10px rgba(0, 180, 255, 0.75))', flexShrink: 0 }}>
+export const CyanArrowDownIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 40 40" fill="none" style={{ filter: 'drop-shadow(0 0 6px rgba(0, 180, 255, 0.75))', flexShrink: 0 }}>
     <defs>
       <linearGradient id="blueSquareGrad" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stopColor="#38bdf8" />
@@ -536,8 +536,8 @@ export const CyanArrowDownIcon = () => (
 );
 
 // Ícone do Despertador Vermelho (Fiel à Imagem de Referência Oficial)
-export const RedAlarmClockIcon = () => (
-  <svg width="40" height="40" viewBox="0 0 40 40" fill="none" style={{ filter: 'drop-shadow(0 0 10px rgba(239, 68, 68, 0.8))', flexShrink: 0 }}>
+export const RedAlarmClockIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 40 40" fill="none" style={{ filter: 'drop-shadow(0 0 6px rgba(239, 68, 68, 0.8))', flexShrink: 0 }}>
     <defs>
       <linearGradient id="alarmGrad" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0%" stopColor="#f87171" />
@@ -558,8 +558,8 @@ export const RedAlarmClockIcon = () => (
 );
 
 // Ícone do Cartão de Crédito Dourado (Fiel à Imagem de Referência Oficial)
-export const GoldCreditCardIcon = () => (
-  <svg width="42" height="40" viewBox="0 0 42 40" fill="none" style={{ filter: 'drop-shadow(0 0 10px rgba(234, 179, 8, 0.75))', flexShrink: 0 }}>
+export const GoldCreditCardIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
+  <svg width={size} height={Math.round((size * 40) / 42)} viewBox="0 0 42 40" fill="none" style={{ filter: 'drop-shadow(0 0 6px rgba(234, 179, 8, 0.75))', flexShrink: 0 }}>
     <defs>
       <linearGradient id="cardGrad" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0%" stopColor="#fde047" />
@@ -576,8 +576,8 @@ export const GoldCreditCardIcon = () => (
 );
 
 // Ícone de Gráfico de Barras Coloridas (Fiel à Imagem de Referência Oficial)
-export const MultiColorBarChartIcon = () => (
-  <svg width="40" height="40" viewBox="0 0 40 40" fill="none" style={{ filter: 'drop-shadow(0 0 10px rgba(239, 68, 68, 0.75))', flexShrink: 0 }}>
+export const MultiColorBarChartIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 40 40" fill="none" style={{ filter: 'drop-shadow(0 0 6px rgba(239, 68, 68, 0.75))', flexShrink: 0 }}>
     <defs>
       <linearGradient id="bar1Grad" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stopColor="#38bdf8" />
@@ -599,8 +599,8 @@ export const MultiColorBarChartIcon = () => (
 );
 
 // Ícone das Moedas Douradas (Fiel à Imagem de Referência Oficial)
-export const GoldCoinsItemIcon = () => (
-  <svg width="44" height="42" viewBox="0 0 44 42" fill="none" style={{ filter: 'drop-shadow(0 0 12px rgba(253, 224, 71, 0.85))', flexShrink: 0 }}>
+export const GoldCoinsItemIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
+  <svg width={size} height={Math.round((size * 42) / 44)} viewBox="0 0 44 42" fill="none" style={{ filter: 'drop-shadow(0 0 6px rgba(253, 224, 71, 0.85))', flexShrink: 0 }}>
     <defs>
       <linearGradient id="goldCoinSide" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stopColor="#ca8a04" />
@@ -743,82 +743,106 @@ export const FinanceiroGeralCard: React.FC<FinanceiroGeralCardProps> = ({
         <span className="rda-season-header-subtitle">CONTROLE DE RECEITAS, DESPESAS E SALDO</span>
       </div>
 
-      <div className="rda-finance-grid">
-        {/* Coluna Esquerda */}
-        <div className="rda-finance-col">
-          {/* Arrecadação Total */}
-          <div className="rda-finance-row-item">
-            <PinkCoinPurseIcon />
-            <div className="rda-finance-row-divider" />
-            <div className="rda-finance-row-content">
-              <span className="rda-finance-row-label">Arrecadação Total</span>
-              <span className="rda-finance-row-val rda-val--green">
-                {formatCurrencyBRL(totalRevenue)}
-              </span>
+      <div className="rda-finance-grid grid grid-cols-2 gap-2.5 sm:gap-3 w-full min-w-0">
+        {/* 1. Arrecadação Total */}
+        <div className="rda-finance-row-item flex flex-col justify-between h-full p-2.5 sm:p-3.5 rounded-xl min-w-0 overflow-hidden">
+          <div className="rda-finance-row-top flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
+            <div className="rda-finance-row-icon shrink-0 flex items-center justify-center">
+              <PinkCoinPurseIcon size={18} />
             </div>
+            <span className="rda-finance-row-label text-[11px] sm:text-xs font-semibold leading-tight text-zinc-300">
+              Arrecadação Total
+            </span>
           </div>
-
-          {/* Recebido no mês */}
-          <div className="rda-finance-row-item">
-            <CyanArrowDownIcon />
-            <div className="rda-finance-row-divider" />
-            <div className="rda-finance-row-content">
-              <span className="rda-finance-row-label">Recebido no mês</span>
-              <span className="rda-finance-row-val rda-val--green">
-                {formatCurrencyBRL(monthlyRevenue)}
-              </span>
-            </div>
-          </div>
-
-          {/* Pendências (mês) */}
-          <div className="rda-finance-row-item">
-            <RedAlarmClockIcon />
-            <div className="rda-finance-row-divider" />
-            <div className="rda-finance-row-content">
-              <span className="rda-finance-row-label">Pendências (mês)</span>
-              <span className="rda-finance-row-val rda-val--red">
-                {formatCurrencyBRL(pendingAmount)}
-              </span>
-            </div>
+          <div className="rda-finance-row-bottom w-full min-w-0 mt-1 sm:mt-1.5">
+            <span className="rda-finance-row-val rda-val--green block w-full whitespace-nowrap tabular-nums text-base sm:text-xl font-bold tracking-tight">
+              {formatCurrencyBRL(totalRevenue)}
+            </span>
           </div>
         </div>
 
-        {/* Coluna Direita */}
-        <div className="rda-finance-col">
-          {/* Despesas Totais */}
-          <div className="rda-finance-row-item">
-            <GoldCreditCardIcon />
-            <div className="rda-finance-row-divider" />
-            <div className="rda-finance-row-content">
-              <span className="rda-finance-row-label">Despesas Totais</span>
-              <span className="rda-finance-row-val rda-val--red">
-                {formatCurrencyBRL(totalExpenses)}
-              </span>
+        {/* 2. Despesas Totais */}
+        <div className="rda-finance-row-item flex flex-col justify-between h-full p-2.5 sm:p-3.5 rounded-xl min-w-0 overflow-hidden">
+          <div className="rda-finance-row-top flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
+            <div className="rda-finance-row-icon shrink-0 flex items-center justify-center">
+              <GoldCreditCardIcon size={18} />
             </div>
+            <span className="rda-finance-row-label text-[11px] sm:text-xs font-semibold leading-tight text-zinc-300">
+              Despesas Totais
+            </span>
           </div>
-
-          {/* Despesas (mês) */}
-          <div className="rda-finance-row-item">
-            <MultiColorBarChartIcon />
-            <div className="rda-finance-row-divider" />
-            <div className="rda-finance-row-content">
-              <span className="rda-finance-row-label">Despesas (mês)</span>
-              <span className="rda-finance-row-val rda-val--red">
-                {formatCurrencyBRL(monthlyExpenses)}
-              </span>
-            </div>
+          <div className="rda-finance-row-bottom w-full min-w-0 mt-1 sm:mt-1.5">
+            <span className="rda-finance-row-val rda-val--red block w-full whitespace-nowrap tabular-nums text-base sm:text-xl font-bold tracking-tight">
+              {formatCurrencyBRL(totalExpenses)}
+            </span>
           </div>
+        </div>
 
-          {/* Saldo Líquido Acumulado (Destaque Máximo Verde Neon) */}
-          <div className="rda-finance-row-item rda-finance-row-item--highlight">
-            <GoldCoinsItemIcon />
-            <div className="rda-finance-row-divider" />
-            <div className="rda-finance-row-content">
-              <span className="rda-finance-row-label">Saldo Líquido Acumulado</span>
-              <span className="rda-finance-row-val rda-val--green-highlight">
-                {formatCurrencyBRL(accumulatedBalance)}
-              </span>
+        {/* 3. Recebido no mês */}
+        <div className="rda-finance-row-item flex flex-col justify-between h-full p-2.5 sm:p-3.5 rounded-xl min-w-0 overflow-hidden">
+          <div className="rda-finance-row-top flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
+            <div className="rda-finance-row-icon shrink-0 flex items-center justify-center">
+              <CyanArrowDownIcon size={18} />
             </div>
+            <span className="rda-finance-row-label text-[11px] sm:text-xs font-semibold leading-tight text-zinc-300">
+              Recebido no mês
+            </span>
+          </div>
+          <div className="rda-finance-row-bottom w-full min-w-0 mt-1 sm:mt-1.5">
+            <span className="rda-finance-row-val rda-val--green block w-full whitespace-nowrap tabular-nums text-base sm:text-xl font-bold tracking-tight">
+              {formatCurrencyBRL(monthlyRevenue)}
+            </span>
+          </div>
+        </div>
+
+        {/* 4. Despesas (mês) */}
+        <div className="rda-finance-row-item flex flex-col justify-between h-full p-2.5 sm:p-3.5 rounded-xl min-w-0 overflow-hidden">
+          <div className="rda-finance-row-top flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
+            <div className="rda-finance-row-icon shrink-0 flex items-center justify-center">
+              <MultiColorBarChartIcon size={18} />
+            </div>
+            <span className="rda-finance-row-label text-[11px] sm:text-xs font-semibold leading-tight text-zinc-300">
+              Despesas (mês)
+            </span>
+          </div>
+          <div className="rda-finance-row-bottom w-full min-w-0 mt-1 sm:mt-1.5">
+            <span className="rda-finance-row-val rda-val--red block w-full whitespace-nowrap tabular-nums text-base sm:text-xl font-bold tracking-tight">
+              {formatCurrencyBRL(monthlyExpenses)}
+            </span>
+          </div>
+        </div>
+
+        {/* 5. Pendências (mês) */}
+        <div className="rda-finance-row-item flex flex-col justify-between h-full p-2.5 sm:p-3.5 rounded-xl min-w-0 overflow-hidden">
+          <div className="rda-finance-row-top flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
+            <div className="rda-finance-row-icon shrink-0 flex items-center justify-center">
+              <RedAlarmClockIcon size={18} />
+            </div>
+            <span className="rda-finance-row-label text-[11px] sm:text-xs font-semibold leading-tight text-zinc-300">
+              Pendências (mês)
+            </span>
+          </div>
+          <div className="rda-finance-row-bottom w-full min-w-0 mt-1 sm:mt-1.5">
+            <span className="rda-finance-row-val rda-val--red block w-full whitespace-nowrap tabular-nums text-base sm:text-xl font-bold tracking-tight">
+              {formatCurrencyBRL(pendingAmount)}
+            </span>
+          </div>
+        </div>
+
+        {/* 6. Saldo Líquido Acumulado (Destaque Máximo Verde Neon) */}
+        <div className="rda-finance-row-item rda-finance-row-item--highlight flex flex-col justify-between h-full p-2.5 sm:p-3.5 rounded-xl min-w-0 overflow-hidden">
+          <div className="rda-finance-row-top flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
+            <div className="rda-finance-row-icon shrink-0 flex items-center justify-center">
+              <GoldCoinsItemIcon size={18} />
+            </div>
+            <span className="rda-finance-row-label text-[11px] sm:text-xs font-semibold leading-tight text-white">
+              Saldo Líquido Acumulado
+            </span>
+          </div>
+          <div className="rda-finance-row-bottom w-full min-w-0 mt-1 sm:mt-1.5">
+            <span className="rda-finance-row-val rda-val--green-highlight block w-full whitespace-nowrap tabular-nums text-base sm:text-xl font-bold tracking-tight">
+              {formatCurrencyBRL(accumulatedBalance)}
+            </span>
           </div>
         </div>
       </div>
