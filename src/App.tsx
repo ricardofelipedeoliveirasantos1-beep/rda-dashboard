@@ -1974,22 +1974,40 @@ export default function App() {
       </main>
 
       {/* BARRA DE NAVEGAÇÃO INFERIOR FIXA */}
-      <nav className="nav-bar">
+      <nav
+        className="nav-bar"
+        style={{
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          height: '74px',
+          backgroundColor: '#050914',
+          borderTop: '1px solid rgba(0, 212, 255, 0.2)',
+          boxShadow: '0 -4px 20px rgba(0, 0, 0, 0.6), 0 -1px 10px rgba(0, 212, 255, 0.1)',
+          display: 'flex',
+          justifyContent: 'space-around',
+          alignItems: 'center',
+          zIndex: 100,
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+          boxSizing: 'border-box'
+        }}
+      >
         {(() => {
           const visitorNav = [
-            { id: 'inicio', label: 'Início', icon: Home, color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.2)', shadow: 'rgba(59, 130, 246, 0.5)' },
-            { id: 'jogadores', label: 'Jogadores', icon: Users, color: '#22c55e', bg: 'rgba(34, 197, 94, 0.2)', shadow: 'rgba(34, 197, 94, 0.5)' },
-            { id: 'ranking', label: 'Ranking', icon: Award, color: '#eab308', bg: 'rgba(234, 179, 8, 0.2)', shadow: 'rgba(234, 179, 8, 0.5)' },
-            { id: 'historico', label: 'Histórico', icon: Clock, color: '#64748b', bg: 'rgba(100, 116, 139, 0.2)', shadow: 'rgba(100, 116, 139, 0.5)' },
-            { id: 'relatorios', label: 'Relatórios', icon: BarChart2, color: '#ec4899', bg: 'rgba(236, 72, 153, 0.2)', shadow: 'rgba(236, 72, 153, 0.5)' }
+            { id: 'inicio', label: 'Início', icon: Home, color: '#38bdf8', rgb: '56, 189, 248' },
+            { id: 'jogadores', label: 'Jogadores', icon: Users, color: '#22c55e', rgb: '34, 197, 94' },
+            { id: 'ranking', label: 'Ranking', icon: Award, color: '#facc15', rgb: '250, 204, 21' },
+            { id: 'historico', label: 'Histórico', icon: Clock, color: '#38bdf8', rgb: '56, 189, 248' },
+            { id: 'relatorios', label: 'Relatórios', icon: BarChart2, color: '#c084fc', rgb: '192, 132, 252' }
           ];
 
           const adminNav = [
-            { id: 'inicio', label: 'Início', icon: Home, color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.2)', shadow: 'rgba(59, 130, 246, 0.5)' },
-            { id: 'jogadores', label: 'Jogadores', icon: Users, color: '#22c55e', bg: 'rgba(34, 197, 94, 0.2)', shadow: 'rgba(34, 197, 94, 0.5)' },
-            { id: 'partidas', label: 'Partidas', icon: Trophy, color: '#f97316', bg: 'rgba(249, 115, 22, 0.2)', shadow: 'rgba(249, 115, 22, 0.5)' },
-            { id: 'ranking', label: 'Ranking', icon: Award, color: '#eab308', bg: 'rgba(234, 179, 8, 0.2)', shadow: 'rgba(234, 179, 8, 0.5)' },
-            { id: 'configuracoes', label: 'Configuração', icon: Settings, color: '#a855f7', bg: 'rgba(168, 85, 247, 0.2)', shadow: 'rgba(168, 85, 247, 0.5)' }
+            { id: 'inicio', label: 'Início', icon: Home, color: '#38bdf8', rgb: '56, 189, 248' },
+            { id: 'jogadores', label: 'Jogadores', icon: Users, color: '#22c55e', rgb: '34, 197, 94' },
+            { id: 'partidas', label: 'Partidas', icon: Trophy, color: '#fb923c', rgb: '251, 146, 60' },
+            { id: 'ranking', label: 'Ranking', icon: Award, color: '#facc15', rgb: '250, 204, 21' },
+            { id: 'configuracoes', label: 'Configuração', icon: Settings, color: '#c084fc', rgb: '192, 132, 252' }
           ];
 
           const currentNav = currentUserRole === 'visitor' ? visitorNav : adminNav;
@@ -2001,25 +2019,74 @@ export default function App() {
               <a
                 key={item.id}
                 href="#"
-                className="nav-item"
+                className={`nav-item ${isActive ? 'active' : ''}`}
                 style={{
-                  color: item.color,
-                  opacity: isActive ? 1 : 0.65,
-                  textShadow: isActive ? `0 0 8px ${item.shadow}` : 'none',
-                  fontWeight: isActive ? 700 : 500,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  textDecoration: 'none',
+                  cursor: 'pointer',
+                  flex: 1,
+                  opacity: 1,
+                  transition: 'transform 0.15s ease'
                 }}
                 onClick={(e) => { e.preventDefault(); setActiveTab(item.id as any); }}
               >
-                <div style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  width: '40px', height: '40px', borderRadius: '50%',
-                  backgroundColor: isActive ? item.bg : 'rgba(255, 255, 255, 0.05)',
-                  marginBottom: '4px',
-                  transition: '0.2s ease-in-out'
-                }}>
-                  <Icon size={22} style={{ filter: isActive ? `drop-shadow(0 0 4px ${item.shadow})` : 'none' }} />
+                <div
+                  style={isActive ? {
+                    width: '46px',
+                    height: '46px',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: `rgba(${item.rgb}, 0.24)`,
+                    border: `2px solid ${item.color}`,
+                    boxShadow: `0 0 16px rgba(${item.rgb}, 0.6), inset 0 0 8px rgba(${item.rgb}, 0.3)`,
+                    transform: 'scale(1.05)',
+                    transition: 'all 0.2s ease-in-out'
+                  } : {
+                    width: '42px',
+                    height: '42px',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: `rgba(${item.rgb}, 0.12)`,
+                    border: `1.5px solid rgba(${item.rgb}, 0.45)`,
+                    boxShadow: `0 0 10px rgba(${item.rgb}, 0.25)`,
+                    opacity: 1,
+                    transition: 'all 0.2s ease-in-out'
+                  }}
+                >
+                  <Icon
+                    size={isActive ? 22 : 20}
+                    style={{
+                      color: isActive ? '#ffffff' : item.color,
+                      filter: isActive ? `drop-shadow(0 0 8px ${item.color})` : `drop-shadow(0 0 4px rgba(${item.rgb}, 0.7))`
+                    }}
+                  />
                 </div>
-                <span>{item.label}</span>
+                <span
+                  style={isActive ? {
+                    color: item.color,
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    opacity: 1,
+                    marginTop: '4px',
+                    textShadow: `0 0 10px rgba(${item.rgb}, 0.85)`
+                  } : {
+                    color: item.color,
+                    fontSize: '11px',
+                    fontWeight: 500,
+                    opacity: 0.85,
+                    marginTop: '4px',
+                    textShadow: `0 0 4px rgba(${item.rgb}, 0.35)`
+                  }}
+                >
+                  {item.label}
+                </span>
               </a>
             );
           });
