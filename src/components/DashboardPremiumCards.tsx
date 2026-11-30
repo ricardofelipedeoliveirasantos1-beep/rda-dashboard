@@ -319,47 +319,130 @@ export const GreenCoinsHighlightIcon = () => (
   </div>
 );
 
-// Marcas d'água sutis nos fundos dos cards de métrica
-export const WatermarkGoal = () => (
-  <svg className="rda-box-watermark" width="68" height="54" viewBox="0 0 68 54" fill="none">
-    <path d="M4 8 L64 8 L64 50 L4 50 Z" stroke="#22c55e" strokeWidth="2.5" />
-    <line x1="16" y1="8" x2="16" y2="50" stroke="#22c55e" strokeWidth="1" strokeDasharray="3 3"/>
-    <line x1="28" y1="8" x2="28" y2="50" stroke="#22c55e" strokeWidth="1" strokeDasharray="3 3"/>
-    <line x1="40" y1="8" x2="40" y2="50" stroke="#22c55e" strokeWidth="1" strokeDasharray="3 3"/>
-    <line x1="52" y1="8" x2="52" y2="50" stroke="#22c55e" strokeWidth="1" strokeDasharray="3 3"/>
-    <line x1="4" y1="20" x2="64" y2="20" stroke="#22c55e" strokeWidth="1" strokeDasharray="3 3"/>
-    <line x1="4" y1="34" x2="64" y2="34" stroke="#22c55e" strokeWidth="1" strokeDasharray="3 3"/>
-    {/* Bola na rede */}
-    <circle cx="36" cy="32" r="7" fill="#22c55e" fillOpacity="0.4" stroke="#22c55e" strokeWidth="1.5"/>
+// Marcas d'água sutis nos fundos dos cards de métrica (Resumo da Temporada)
+export const WatermarkUsers = () => (
+  <svg
+    width="88"
+    height="88"
+    viewBox="0 0 80 64"
+    fill="currentColor"
+    style={{
+      position: 'absolute',
+      right: '4px',
+      top: '50%',
+      transform: 'translateY(-50%)',
+      width: '88px',
+      height: '88px',
+      opacity: 0.07,
+      pointerEvents: 'none',
+      zIndex: 0,
+      color: '#93c5fd'
+    }}
+    aria-hidden="true"
+  >
+    <circle cx="22" cy="24" r="10" />
+    <path d="M8 54 C8 40 14 36 22 36 C30 36 36 40 36 54 Z" />
+    <circle cx="58" cy="24" r="10" />
+    <path d="M44 54 C44 40 50 36 58 36 C66 36 72 40 72 54 Z" />
+    <circle cx="40" cy="18" r="12" />
+    <path d="M22 56 C22 39 30 34 40 34 C50 34 58 39 58 56 Z" />
   </svg>
 );
 
-export const WatermarkMatches = () => (
-  <svg className="rda-box-watermark" width="68" height="54" viewBox="0 0 68 54" fill="none">
-    <path d="M6 10 L62 10 L62 50 L6 50 Z" stroke="#f59e0b" strokeWidth="2" />
-    <path d="M20 10 L20 50 M34 10 L34 50 M48 10 L48 50" stroke="#f59e0b" strokeWidth="1" strokeDasharray="2 2"/>
-    <path d="M6 24 L62 24 M6 38 L62 38" stroke="#f59e0b" strokeWidth="1" strokeDasharray="2 2"/>
-    <circle cx="34" cy="30" r="10" stroke="#f59e0b" strokeWidth="1.5"/>
+export const WatermarkCalendar = () => (
+  <svg
+    width="88"
+    height="88"
+    viewBox="0 0 72 72"
+    fill="none"
+    style={{
+      position: 'absolute',
+      right: '4px',
+      top: '50%',
+      transform: 'translateY(-50%)',
+      width: '88px',
+      height: '88px',
+      opacity: 0.07,
+      pointerEvents: 'none',
+      zIndex: 0,
+      color: '#fde047'
+    }}
+    aria-hidden="true"
+  >
+    <rect x="18" y="6" width="6" height="12" rx="3" fill="currentColor" />
+    <rect x="48" y="6" width="6" height="12" rx="3" fill="currentColor" />
+    <rect x="8" y="12" width="56" height="52" rx="10" stroke="currentColor" strokeWidth="5" />
+    <line x1="8" y1="26" x2="64" y2="26" stroke="currentColor" strokeWidth="5" />
+    <rect x="17" y="34" width="7" height="6" rx="1.5" fill="currentColor" />
+    <rect x="32.5" y="34" width="7" height="6" rx="1.5" fill="currentColor" />
+    <rect x="48" y="34" width="7" height="6" rx="1.5" fill="currentColor" />
+    <rect x="17" y="46" width="7" height="6" rx="1.5" fill="currentColor" />
+    <rect x="32.5" y="46" width="7" height="6" rx="1.5" fill="currentColor" />
+    <rect x="48" y="46" width="7" height="6" rx="1.5" fill="currentColor" />
   </svg>
 );
 
-export const WatermarkTactical = () => (
-  <svg className="rda-box-watermark" width="65" height="55" viewBox="0 0 65 55" fill="none">
-    {/* X e Círculos táticos */}
-    <circle cx="18" cy="38" r="6" stroke="#c084fc" strokeWidth="2.5"/>
-    <path d="M46 16 L56 26 M56 16 L46 26" stroke="#c084fc" strokeWidth="2.5" strokeLinecap="round"/>
-    {/* Seta curva tática */}
-    <path d="M24 34 Q 40 32 48 18" stroke="#c084fc" strokeWidth="2.8" strokeLinecap="round" fill="none"/>
-    <path d="M42 16 L50 16 L50 24" stroke="#c084fc" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/>
+export const WatermarkSoccerBall = () => (
+  <svg
+    width="88"
+    height="88"
+    viewBox="0 0 80 80"
+    fill="none"
+    stroke="currentColor"
+    style={{
+      position: 'absolute',
+      right: '4px',
+      top: '50%',
+      transform: 'translateY(-50%)',
+      width: '88px',
+      height: '88px',
+      opacity: 0.07,
+      pointerEvents: 'none',
+      zIndex: 0,
+      color: '#6ee7b7'
+    }}
+    aria-hidden="true"
+  >
+    <circle cx="40" cy="40" r="34" strokeWidth="5" />
+    <polygon points="40,26 52,35 47,48 33,48 28,35" fill="currentColor" strokeWidth="3" strokeLinejoin="round" />
+    <line x1="40" y1="26" x2="40" y2="8" strokeWidth="4" />
+    <line x1="52" y1="35" x2="68" y2="28" strokeWidth="4" />
+    <line x1="47" y1="48" x2="59" y2="65" strokeWidth="4" />
+    <line x1="33" y1="48" x2="21" y2="65" strokeWidth="4" />
+    <line x1="28" y1="35" x2="12" y2="28" strokeWidth="4" />
+    <path d="M26 12 L40 8 L54 12" strokeWidth="3.5" />
+    <path d="M68 28 L73 42 L67 54" strokeWidth="3.5" />
+    <path d="M59 65 L40 73 L21 65" strokeWidth="3.5" />
+    <path d="M13 54 L7 42 L12 28" strokeWidth="3.5" />
   </svg>
 );
 
-export const WatermarkPlayers = () => (
-  <svg className="rda-box-watermark" width="70" height="50" viewBox="0 0 70 50" fill="none">
-    <circle cx="24" cy="18" r="9" fill="#0099ff" fillOpacity="0.3"/>
-    <path d="M8 44 C8 34 16 30 24 30 C32 30 40 34 40 44" fill="#0099ff" fillOpacity="0.3"/>
-    <circle cx="46" cy="15" r="7" fill="#0099ff" fillOpacity="0.2"/>
-    <path d="M34 42 C34 33 40 30 46 30 C52 30 58 33 58 42" fill="#0099ff" fillOpacity="0.2"/>
+export const WatermarkCleat = () => (
+  <svg
+    width="88"
+    height="88"
+    viewBox="0 0 90 70"
+    fill="currentColor"
+    style={{
+      position: 'absolute',
+      right: '4px',
+      top: '50%',
+      transform: 'translateY(-50%)',
+      width: '88px',
+      height: '88px',
+      opacity: 0.07,
+      pointerEvents: 'none',
+      zIndex: 0,
+      color: '#d8b4fe'
+    }}
+    aria-hidden="true"
+  >
+    <path d="M12 36 C18 35 28 32 38 24 C46 18 56 20 66 30 C74 38 72 44 64 47 L16 50 C10 50 8 45 12 36 Z" />
+    <rect x="18" y="51" width="5" height="7" rx="1.5" />
+    <rect x="30" y="51" width="5" height="7" rx="1.5" />
+    <rect x="42" y="49" width="5" height="7" rx="1.5" />
+    <rect x="54" y="47" width="5" height="7" rx="1.5" />
+    <path d="M30 27 L37 32 M24 31 L31 36 M18 35 L25 40" stroke="#000" strokeWidth="2.5" strokeLinecap="round" opacity="0.4" />
   </svg>
 );
 
@@ -665,43 +748,371 @@ export const ResumoTemporadaCard: React.FC<ResumoTemporadaCardProps> = ({
         </span>
       </div>
 
-      <div className="rda-season-grid">
-        {/* 1. Jogadores */}
-        <div className="rda-season-box rda-season-box--players">
-          <PlayersGroupIcon />
-          <span className="rda-season-box-number">{totalPlayers}</span>
-          <span className="rda-season-box-label">Jogadores</span>
-          <div className="rda-season-box-pills">
-            <span className="rda-pill rda-pill--green">
-              <Users size={13} color="#00e676" />
-              <span>{totalMensalistas} Mensalistas</span>
+      <div
+        className="rda-season-grid"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          gap: '12px',
+          width: '100%'
+        }}
+      >
+        {/* 1. Jogadores (Superior Esquerdo) */}
+        <div
+          className="rda-season-box rda-season-box--players"
+          style={{
+            position: 'relative',
+            overflow: 'hidden',
+            borderRadius: '16px',
+            padding: '10px 12px',
+            minHeight: '108px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            boxSizing: 'border-box',
+            background: 'linear-gradient(135deg, #0c1d3d 0%, #071126 100%)',
+            border: '1px solid rgba(59, 130, 246, 0.55)',
+            boxShadow: '0 0 12px rgba(59, 130, 246, 0.18)'
+          }}
+        >
+          <WatermarkUsers />
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              textAlign: 'center',
+              width: '100%'
+            }}
+          >
+            <span
+              className="rda-season-box-number"
+              style={{
+                display: 'block',
+                fontSize: '28px',
+                fontWeight: 800,
+                lineHeight: 1,
+                color: '#ffffff',
+                fontVariantNumeric: 'tabular-nums',
+                textAlign: 'center'
+              }}
+            >
+              {totalPlayers}
             </span>
-            <span className="rda-pill rda-pill--red">
-              <Users size={13} color="#ff3838" />
-              <span>{totalDiaristas} Diaristas</span>
+            <span
+              className="rda-season-box-label"
+              style={{
+                display: 'block',
+                fontSize: '12px',
+                fontWeight: 500,
+                color: '#d4d4d8',
+                marginTop: '2px',
+                textAlign: 'center'
+              }}
+            >
+              Jogadores
+            </span>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              gap: '6px',
+              width: '100%',
+              marginTop: '6px',
+              position: 'relative',
+              zIndex: 1
+            }}
+          >
+            {/* Subcard Esquerdo (Mensalistas) */}
+            <div
+              aria-label={`${totalMensalistas} Mensalistas`}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '2px',
+                padding: '4px 4px',
+                borderRadius: '10px',
+                boxSizing: 'border-box',
+                overflow: 'hidden',
+                background: 'rgba(6, 78, 59, 0.78)',
+                border: '1px solid rgba(16, 185, 129, 0.75)'
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '4px'
+                }}
+              >
+                <Users size={12} width={12} height={12} style={{ color: '#34d399', flexShrink: 0 }} />
+                <span
+                  style={{
+                    fontSize: '13px',
+                    fontWeight: 800,
+                    lineHeight: 1,
+                    color: '#ffffff'
+                  }}
+                >
+                  {totalMensalistas}
+                </span>
+              </div>
+              <span
+                style={{
+                  fontSize: '10px',
+                  fontWeight: 500,
+                  lineHeight: 1.1,
+                  color: '#e4e4e7',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                Mensalistas
+              </span>
+            </div>
+
+            {/* Subcard Direito (Diaristas) */}
+            <div
+              aria-label={`${totalDiaristas} Diaristas`}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '2px',
+                padding: '4px 4px',
+                borderRadius: '10px',
+                boxSizing: 'border-box',
+                overflow: 'hidden',
+                background: 'rgba(127, 29, 29, 0.78)',
+                border: '1px solid rgba(239, 68, 68, 0.75)'
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '4px'
+                }}
+              >
+                <Users size={12} width={12} height={12} style={{ color: '#f87171', flexShrink: 0 }} />
+                <span
+                  style={{
+                    fontSize: '13px',
+                    fontWeight: 800,
+                    lineHeight: 1,
+                    color: '#ffffff'
+                  }}
+                >
+                  {totalDiaristas}
+                </span>
+              </div>
+              <span
+                style={{
+                  fontSize: '10px',
+                  fontWeight: 500,
+                  lineHeight: 1.1,
+                  color: '#e4e4e7',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                Diaristas
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Partidas (Superior Direito) */}
+        <div
+          className="rda-season-box rda-season-box--matches"
+          style={{
+            position: 'relative',
+            overflow: 'hidden',
+            borderRadius: '16px',
+            padding: '10px 12px',
+            minHeight: '108px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            alignItems: 'center',
+            boxSizing: 'border-box',
+            background: 'linear-gradient(135deg, #2e1e08 0%, #1a1004 100%)',
+            border: '1px solid rgba(34, 211, 238, 0.5)',
+            boxShadow: '0 0 12px rgba(34, 211, 238, 0.15)'
+          }}
+        >
+          <WatermarkCalendar />
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              width: '100%'
+            }}
+          >
+            <span
+              className="rda-season-box-number"
+              style={{
+                display: 'block',
+                fontSize: '28px',
+                fontWeight: 800,
+                lineHeight: 1,
+                color: '#ffffff',
+                fontVariantNumeric: 'tabular-nums',
+                textAlign: 'center'
+              }}
+            >
+              {totalMatches}
+            </span>
+            <span
+              className="rda-season-box-label"
+              style={{
+                display: 'block',
+                fontSize: '12px',
+                fontWeight: 500,
+                color: '#d4d4d8',
+                marginTop: '2px',
+                textAlign: 'center'
+              }}
+            >
+              Partidas
             </span>
           </div>
         </div>
 
-        {/* 2. Partidas */}
-        <div className="rda-season-box rda-season-box--matches">
-          <CalendarSeasonIcon />
-          <span className="rda-season-box-number">{totalMatches}</span>
-          <span className="rda-season-box-label">Partidas</span>
+        {/* 3. Gols (Inferior Esquerdo) */}
+        <div
+          className="rda-season-box rda-season-box--goals"
+          style={{
+            position: 'relative',
+            overflow: 'hidden',
+            borderRadius: '16px',
+            padding: '10px 12px',
+            minHeight: '108px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            alignItems: 'center',
+            boxSizing: 'border-box',
+            background: 'linear-gradient(135deg, #062b19 0%, #03170d 100%)',
+            border: '1px solid rgba(16, 185, 129, 0.6)',
+            boxShadow: '0 0 12px rgba(16, 185, 129, 0.18)'
+          }}
+        >
+          <WatermarkSoccerBall />
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              width: '100%'
+            }}
+          >
+            <span
+              className="rda-season-box-number"
+              style={{
+                display: 'block',
+                fontSize: '28px',
+                fontWeight: 800,
+                lineHeight: 1,
+                color: '#ffffff',
+                fontVariantNumeric: 'tabular-nums',
+                textAlign: 'center'
+              }}
+            >
+              {totalGoals}
+            </span>
+            <span
+              className="rda-season-box-label"
+              style={{
+                display: 'block',
+                fontSize: '12px',
+                fontWeight: 500,
+                color: '#d4d4d8',
+                marginTop: '2px',
+                textAlign: 'center'
+              }}
+            >
+              Gols
+            </span>
+          </div>
         </div>
 
-        {/* 3. Gols */}
-        <div className="rda-season-box rda-season-box--goals">
-          <SoccerBallSeasonIcon />
-          <span className="rda-season-box-number">{totalGoals}</span>
-          <span className="rda-season-box-label">Gols</span>
-        </div>
-
-        {/* 4. Assistências */}
-        <div className="rda-season-box rda-season-box--assists">
-          <CleatSeasonIcon />
-          <span className="rda-season-box-number">{totalAssists}</span>
-          <span className="rda-season-box-label">Assistências</span>
+        {/* 4. Assistências (Inferior Direito) */}
+        <div
+          className="rda-season-box rda-season-box--assists"
+          style={{
+            position: 'relative',
+            overflow: 'hidden',
+            borderRadius: '16px',
+            padding: '10px 12px',
+            minHeight: '108px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            alignItems: 'center',
+            boxSizing: 'border-box',
+            background: 'linear-gradient(135deg, #240b36 0%, #12051c 100%)',
+            border: '1px solid rgba(168, 85, 247, 0.6)',
+            boxShadow: '0 0 12px rgba(168, 85, 247, 0.18)'
+          }}
+        >
+          <WatermarkCleat />
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              width: '100%'
+            }}
+          >
+            <span
+              className="rda-season-box-number"
+              style={{
+                display: 'block',
+                fontSize: '28px',
+                fontWeight: 800,
+                lineHeight: 1,
+                color: '#ffffff',
+                fontVariantNumeric: 'tabular-nums',
+                textAlign: 'center'
+              }}
+            >
+              {totalAssists}
+            </span>
+            <span
+              className="rda-season-box-label"
+              style={{
+                display: 'block',
+                fontSize: '12px',
+                fontWeight: 500,
+                color: '#d4d4d8',
+                marginTop: '2px',
+                textAlign: 'center'
+              }}
+            >
+              Assistências
+            </span>
+          </div>
         </div>
       </div>
     </div>
@@ -734,113 +1145,333 @@ export const FinanceiroGeralCard: React.FC<FinanceiroGeralCardProps> = ({
   accumulatedBalance
 }) => {
   return (
-    <div className="rda-premium-card" data-testid="card-financeiro-geral">
-      <div className="rda-season-header-centered">
-        <div className="rda-season-header-title-row">
+    <div
+      className="rda-premium-card"
+      data-testid="card-financeiro-geral"
+      style={{
+        position: 'relative',
+        background: 'radial-gradient(circle at 85% 15%, rgba(0, 180, 255, 0.12) 0%, rgba(6, 12, 26, 0.95) 55%, #030611 100%)',
+        border: '1.5px solid #00d4ff',
+        borderRadius: '20px',
+        boxShadow: '0 0 14px rgba(0, 212, 255, 0.35), inset 0 0 8px rgba(0, 212, 255, 0.08)',
+        padding: '16px 14px',
+        overflow: 'hidden',
+        boxSizing: 'border-box',
+        width: '100%'
+      }}
+    >
+      <div className="rda-season-header-centered" style={{ textAlign: 'center', marginBottom: '14px', position: 'relative', zIndex: 2 }}>
+        <div className="rda-season-header-title-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
           <GoldCoinsHeaderIcon />
-          <span className="rda-season-header-title-text">FINANCEIRO GERAL</span>
+          <span
+            className="rda-season-header-title-text"
+            style={{
+              fontSize: '18px',
+              fontWeight: 800,
+              color: '#ffffff',
+              letterSpacing: '0.04em',
+              textShadow: '0 0 10px rgba(0, 212, 255, 0.5)'
+            }}
+          >
+            FINANCEIRO GERAL
+          </span>
         </div>
-        <span className="rda-season-header-subtitle">CONTROLE DE RECEITAS, DESPESAS E SALDO</span>
+        <span
+          className="rda-season-header-subtitle"
+          style={{
+            display: 'block',
+            fontSize: '11px',
+            fontWeight: 700,
+            color: '#00d4ff',
+            letterSpacing: '0.06em',
+            marginTop: '3px'
+          }}
+        >
+          CONTROLE DE RECEITAS, DESPESAS E SALDO
+        </span>
       </div>
 
-      <div className="rda-finance-grid grid grid-cols-2 gap-2.5 sm:gap-3 w-full min-w-0">
+      <div
+        className="rda-finance-grid"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          gap: '10px',
+          width: '100%',
+          boxSizing: 'border-box'
+        }}
+      >
         {/* 1. Arrecadação Total */}
-        <div className="rda-finance-row-item flex flex-col justify-between h-full p-2.5 sm:p-3.5 rounded-xl min-w-0 overflow-hidden">
-          <div className="rda-finance-row-top flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
-            <div className="rda-finance-row-icon shrink-0 flex items-center justify-center">
+        <div
+          className="rda-finance-row-item"
+          style={{
+            position: 'relative',
+            background: 'rgba(6, 20, 44, 0.85)',
+            border: '1.5px solid #00c8ff',
+            borderRadius: '16px',
+            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            boxShadow: '0 0 12px rgba(0, 200, 255, 0.3)',
+            minHeight: '74px',
+            boxSizing: 'border-box',
+            overflow: 'hidden'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', minWidth: 0 }}>
+            <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <PinkCoinPurseIcon size={18} />
             </div>
-            <span className="rda-finance-row-label text-[11px] sm:text-xs font-semibold leading-tight text-zinc-300">
+            <span style={{ fontSize: '11px', fontWeight: 600, color: '#cbd5e1', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               Arrecadação Total
             </span>
           </div>
-          <div className="rda-finance-row-bottom w-full min-w-0 mt-1 sm:mt-1.5">
-            <span className="rda-finance-row-val rda-val--green block w-full whitespace-nowrap tabular-nums text-base sm:text-xl font-bold tracking-tight">
+          <div style={{ width: '100%', minWidth: 0, marginTop: '4px' }}>
+            <span
+              className="rda-finance-row-val rda-val--green"
+              style={{
+                display: 'block',
+                width: '100%',
+                whiteSpace: 'nowrap',
+                fontVariantNumeric: 'tabular-nums',
+                fontSize: '18px',
+                fontWeight: 800,
+                letterSpacing: '-0.02em',
+                color: '#00e676',
+                textShadow: '0 0 10px rgba(0, 230, 118, 0.5)'
+              }}
+            >
               {formatCurrencyBRL(totalRevenue)}
             </span>
           </div>
         </div>
 
         {/* 2. Despesas Totais */}
-        <div className="rda-finance-row-item flex flex-col justify-between h-full p-2.5 sm:p-3.5 rounded-xl min-w-0 overflow-hidden">
-          <div className="rda-finance-row-top flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
-            <div className="rda-finance-row-icon shrink-0 flex items-center justify-center">
+        <div
+          className="rda-finance-row-item"
+          style={{
+            position: 'relative',
+            background: 'rgba(6, 20, 44, 0.85)',
+            border: '1.5px solid #00c8ff',
+            borderRadius: '16px',
+            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            boxShadow: '0 0 12px rgba(0, 200, 255, 0.3)',
+            minHeight: '74px',
+            boxSizing: 'border-box',
+            overflow: 'hidden'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', minWidth: 0 }}>
+            <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <GoldCreditCardIcon size={18} />
             </div>
-            <span className="rda-finance-row-label text-[11px] sm:text-xs font-semibold leading-tight text-zinc-300">
+            <span style={{ fontSize: '11px', fontWeight: 600, color: '#cbd5e1', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               Despesas Totais
             </span>
           </div>
-          <div className="rda-finance-row-bottom w-full min-w-0 mt-1 sm:mt-1.5">
-            <span className="rda-finance-row-val rda-val--red block w-full whitespace-nowrap tabular-nums text-base sm:text-xl font-bold tracking-tight">
+          <div style={{ width: '100%', minWidth: 0, marginTop: '4px' }}>
+            <span
+              className="rda-finance-row-val rda-val--red"
+              style={{
+                display: 'block',
+                width: '100%',
+                whiteSpace: 'nowrap',
+                fontVariantNumeric: 'tabular-nums',
+                fontSize: '18px',
+                fontWeight: 800,
+                letterSpacing: '-0.02em',
+                color: '#ff5252',
+                textShadow: '0 0 10px rgba(255, 82, 82, 0.5)'
+              }}
+            >
               {formatCurrencyBRL(totalExpenses)}
             </span>
           </div>
         </div>
 
         {/* 3. Recebido no mês */}
-        <div className="rda-finance-row-item flex flex-col justify-between h-full p-2.5 sm:p-3.5 rounded-xl min-w-0 overflow-hidden">
-          <div className="rda-finance-row-top flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
-            <div className="rda-finance-row-icon shrink-0 flex items-center justify-center">
+        <div
+          className="rda-finance-row-item"
+          style={{
+            position: 'relative',
+            background: 'rgba(6, 20, 44, 0.85)',
+            border: '1.5px solid #00c8ff',
+            borderRadius: '16px',
+            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            boxShadow: '0 0 12px rgba(0, 200, 255, 0.3)',
+            minHeight: '74px',
+            boxSizing: 'border-box',
+            overflow: 'hidden'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', minWidth: 0 }}>
+            <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <CyanArrowDownIcon size={18} />
             </div>
-            <span className="rda-finance-row-label text-[11px] sm:text-xs font-semibold leading-tight text-zinc-300">
+            <span style={{ fontSize: '11px', fontWeight: 600, color: '#cbd5e1', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               Recebido no mês
             </span>
           </div>
-          <div className="rda-finance-row-bottom w-full min-w-0 mt-1 sm:mt-1.5">
-            <span className="rda-finance-row-val rda-val--green block w-full whitespace-nowrap tabular-nums text-base sm:text-xl font-bold tracking-tight">
+          <div style={{ width: '100%', minWidth: 0, marginTop: '4px' }}>
+            <span
+              className="rda-finance-row-val rda-val--green"
+              style={{
+                display: 'block',
+                width: '100%',
+                whiteSpace: 'nowrap',
+                fontVariantNumeric: 'tabular-nums',
+                fontSize: '18px',
+                fontWeight: 800,
+                letterSpacing: '-0.02em',
+                color: '#00e676',
+                textShadow: '0 0 10px rgba(0, 230, 118, 0.5)'
+              }}
+            >
               {formatCurrencyBRL(monthlyRevenue)}
             </span>
           </div>
         </div>
 
         {/* 4. Despesas (mês) */}
-        <div className="rda-finance-row-item flex flex-col justify-between h-full p-2.5 sm:p-3.5 rounded-xl min-w-0 overflow-hidden">
-          <div className="rda-finance-row-top flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
-            <div className="rda-finance-row-icon shrink-0 flex items-center justify-center">
+        <div
+          className="rda-finance-row-item"
+          style={{
+            position: 'relative',
+            background: 'rgba(6, 20, 44, 0.85)',
+            border: '1.5px solid #00c8ff',
+            borderRadius: '16px',
+            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            boxShadow: '0 0 12px rgba(0, 200, 255, 0.3)',
+            minHeight: '74px',
+            boxSizing: 'border-box',
+            overflow: 'hidden'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', minWidth: 0 }}>
+            <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <MultiColorBarChartIcon size={18} />
             </div>
-            <span className="rda-finance-row-label text-[11px] sm:text-xs font-semibold leading-tight text-zinc-300">
+            <span style={{ fontSize: '11px', fontWeight: 600, color: '#cbd5e1', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               Despesas (mês)
             </span>
           </div>
-          <div className="rda-finance-row-bottom w-full min-w-0 mt-1 sm:mt-1.5">
-            <span className="rda-finance-row-val rda-val--red block w-full whitespace-nowrap tabular-nums text-base sm:text-xl font-bold tracking-tight">
+          <div style={{ width: '100%', minWidth: 0, marginTop: '4px' }}>
+            <span
+              className="rda-finance-row-val rda-val--red"
+              style={{
+                display: 'block',
+                width: '100%',
+                whiteSpace: 'nowrap',
+                fontVariantNumeric: 'tabular-nums',
+                fontSize: '18px',
+                fontWeight: 800,
+                letterSpacing: '-0.02em',
+                color: '#ff5252',
+                textShadow: '0 0 10px rgba(255, 82, 82, 0.5)'
+              }}
+            >
               {formatCurrencyBRL(monthlyExpenses)}
             </span>
           </div>
         </div>
 
         {/* 5. Pendências (mês) */}
-        <div className="rda-finance-row-item flex flex-col justify-between h-full p-2.5 sm:p-3.5 rounded-xl min-w-0 overflow-hidden">
-          <div className="rda-finance-row-top flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
-            <div className="rda-finance-row-icon shrink-0 flex items-center justify-center">
+        <div
+          className="rda-finance-row-item"
+          style={{
+            position: 'relative',
+            background: 'rgba(6, 20, 44, 0.85)',
+            border: '1.5px solid #00c8ff',
+            borderRadius: '16px',
+            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            boxShadow: '0 0 12px rgba(0, 200, 255, 0.3)',
+            minHeight: '74px',
+            boxSizing: 'border-box',
+            overflow: 'hidden'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', minWidth: 0 }}>
+            <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <RedAlarmClockIcon size={18} />
             </div>
-            <span className="rda-finance-row-label text-[11px] sm:text-xs font-semibold leading-tight text-zinc-300">
+            <span style={{ fontSize: '11px', fontWeight: 600, color: '#cbd5e1', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               Pendências (mês)
             </span>
           </div>
-          <div className="rda-finance-row-bottom w-full min-w-0 mt-1 sm:mt-1.5">
-            <span className="rda-finance-row-val rda-val--red block w-full whitespace-nowrap tabular-nums text-base sm:text-xl font-bold tracking-tight">
+          <div style={{ width: '100%', minWidth: 0, marginTop: '4px' }}>
+            <span
+              className="rda-finance-row-val rda-val--red"
+              style={{
+                display: 'block',
+                width: '100%',
+                whiteSpace: 'nowrap',
+                fontVariantNumeric: 'tabular-nums',
+                fontSize: '18px',
+                fontWeight: 800,
+                letterSpacing: '-0.02em',
+                color: '#ff5252',
+                textShadow: '0 0 10px rgba(255, 82, 82, 0.5)'
+              }}
+            >
               {formatCurrencyBRL(pendingAmount)}
             </span>
           </div>
         </div>
 
-        {/* 6. Saldo Líquido Acumulado (Destaque Máximo Verde Neon) */}
-        <div className="rda-finance-row-item rda-finance-row-item--highlight flex flex-col justify-between h-full p-2.5 sm:p-3.5 rounded-xl min-w-0 overflow-hidden">
-          <div className="rda-finance-row-top flex items-center gap-1.5 sm:gap-2 w-full min-w-0">
-            <div className="rda-finance-row-icon shrink-0 flex items-center justify-center">
+        {/* 6. Saldo Líquido Atual (Destaque Máximo Verde Neon) */}
+        <div
+          className="rda-finance-row-item rda-finance-row-item--highlight"
+          style={{
+            position: 'relative',
+            background: 'linear-gradient(135deg, rgba(3, 46, 20, 0.96) 0%, rgba(1, 26, 11, 0.98) 100%)',
+            border: '2px solid #00e676',
+            borderRadius: '16px',
+            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            boxShadow: '0 0 24px rgba(0, 230, 118, 0.45), inset 0 0 16px rgba(0, 230, 118, 0.22)',
+            minHeight: '74px',
+            boxSizing: 'border-box',
+            overflow: 'hidden'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', minWidth: 0 }}>
+            <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <GoldCoinsItemIcon size={18} />
             </div>
-            <span className="rda-finance-row-label text-[11px] sm:text-xs font-semibold leading-tight text-white">
-              Saldo Líquido Acumulado
+            <span style={{ fontSize: '11px', fontWeight: 600, color: '#ffffff', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              Saldo Líquido Atual
             </span>
           </div>
-          <div className="rda-finance-row-bottom w-full min-w-0 mt-1 sm:mt-1.5">
-            <span className="rda-finance-row-val rda-val--green-highlight block w-full whitespace-nowrap tabular-nums text-base sm:text-xl font-bold tracking-tight">
+          <div style={{ width: '100%', minWidth: 0, marginTop: '4px' }}>
+            <span
+              className="rda-finance-row-val rda-val--green-highlight"
+              style={{
+                display: 'block',
+                width: '100%',
+                whiteSpace: 'nowrap',
+                fontVariantNumeric: 'tabular-nums',
+                fontSize: '18px',
+                fontWeight: 800,
+                letterSpacing: '-0.02em',
+                color: '#00e676',
+                textShadow: '0 0 14px rgba(0, 230, 118, 0.65)'
+              }}
+            >
               {formatCurrencyBRL(accumulatedBalance)}
             </span>
           </div>

@@ -1263,15 +1263,12 @@ input[type="number"] {
 
 .rda-season-box {
   position: relative;
-  border-radius: 14px;
-  padding: 10px 12px;
+  border-radius: 16px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  min-height: 86px;
+  min-height: 108px;
+  padding: 10px 12px;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -1279,39 +1276,32 @@ input[type="number"] {
   transform: translateY(-2px);
 }
 
-/* Ícones compactos (36–46px nativos) para caixas retangulares como a referência */
-.rda-season-box > svg {
-  height: 34px;
-  width: auto;
-  max-width: 46px;
-}
-
 /* 1. Box Jogadores: Azul Neon */
 .rda-season-box--players {
-  background: linear-gradient(180deg, rgba(6, 32, 75, 0.9) 0%, rgba(3, 16, 42, 0.96) 100%);
-  border: 1.8px solid #00c8ff;
-  box-shadow: 0 0 16px rgba(0, 200, 255, 0.4), inset 0 0 14px rgba(0, 200, 255, 0.15);
+  background: linear-gradient(135deg, #0c1d3d 0%, #071126 100%);
+  border: 1px solid rgba(59, 130, 246, 0.6);
+  box-shadow: 0 0 12px rgba(59, 130, 246, 0.2);
 }
 
 /* 2. Box Partidas: Dourado / Âmbar */
 .rda-season-box--matches {
-  background: linear-gradient(180deg, rgba(62, 40, 6, 0.9) 0%, rgba(32, 18, 3, 0.96) 100%);
-  border: 1.8px solid #00c8ff;
-  box-shadow: 0 0 16px rgba(0, 200, 255, 0.4), inset 0 0 14px rgba(0, 200, 255, 0.15);
+  background: linear-gradient(135deg, #2e1e08 0%, #1a1004 100%);
+  border: 1px solid rgba(34, 211, 238, 0.5);
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.15);
 }
 
 /* 3. Box Gols: Verde Neon */
 .rda-season-box--goals {
-  background: linear-gradient(180deg, rgba(4, 56, 24, 0.9) 0%, rgba(2, 28, 11, 0.96) 100%);
-  border: 1.8px solid #00c8ff;
-  box-shadow: 0 0 16px rgba(0, 200, 255, 0.4), inset 0 0 14px rgba(0, 200, 255, 0.15);
+  background: linear-gradient(135deg, #062b19 0%, #03170d 100%);
+  border: 1px solid rgba(16, 185, 129, 0.6);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.2);
 }
 
 /* 4. Box Assistências: Roxo Neon */
 .rda-season-box--assists {
-  background: linear-gradient(180deg, rgba(50, 14, 78, 0.9) 0%, rgba(24, 6, 40, 0.96) 100%);
-  border: 1.8px solid #00c8ff;
-  box-shadow: 0 0 16px rgba(0, 200, 255, 0.4), inset 0 0 14px rgba(0, 200, 255, 0.15);
+  background: linear-gradient(135deg, #240b36 0%, #12051c 100%);
+  border: 1px solid rgba(168, 85, 247, 0.6);
+  box-shadow: 0 0 12px rgba(168, 85, 247, 0.2);
 }
 
 .rda-season-box-top {
@@ -1338,21 +1328,22 @@ input[type="number"] {
 }
 
 .rda-season-box-number {
-  font-size: 1.75rem;
-  font-weight: 900;
+  font-size: 28px;
+  font-weight: 800;
   color: #ffffff;
   line-height: 1;
-  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.5px;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+  text-align: center;
 }
 
 .rda-season-box-label {
-  font-size: 1.02rem;
-  font-weight: 700;
-  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  color: #d4d4d8;
   margin-top: 2px;
-  letter-spacing: 0.2px;
+  letter-spacing: 0.1px;
+  text-align: center;
 }
 
 .rda-season-box-pills {
@@ -1557,22 +1548,7 @@ input[type="number"] {
   }
 
   .rda-season-box {
-    min-height: 84px;
-    padding: 10px 8px;
-  }
-
-  .rda-season-box > svg {
-    height: 32px;
-    max-width: 42px;
-  }
-
-  .rda-season-box-number {
-    font-size: 1.7rem;
-    margin-top: 4px;
-  }
-
-  .rda-season-box-label {
-    font-size: 0.98rem;
+    min-height: 108px;
   }
 
   .rda-finance-row-item {
@@ -1609,35 +1585,7 @@ input[type="number"] {
   }
 
   .rda-season-box {
-    min-height: 78px;
-    padding: 10px 6px;
-  }
-
-  .rda-season-box > svg {
-    height: 30px;
-    max-width: 40px;
-  }
-
-  .rda-season-box-number {
-    font-size: 1.55rem;
-    margin-top: 3px;
-  }
-
-  .rda-season-box-label {
-    font-size: 0.92rem;
-  }
-
-  .rda-season-box-pills {
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 4px;
-    margin-top: 6px;
-  }
-
-  .rda-pill {
-    font-size: 0.56rem;
-    padding: 2px 5px;
-    gap: 3px;
+    min-height: 108px;
   }
 
   .rda-pill svg {
@@ -2880,11 +2828,7 @@ input[type="number"] {
     gap: 8px !important;
   }
   .rda-season-box {
-    padding: 12px 8px !important;
-    min-height: 120px !important;
-  }
-  .rda-season-box-number {
-    font-size: 1.85rem !important;
+    min-height: 108px !important;
   }
   .rda-finance-row-item {
     padding: 10px 10px !important;
@@ -2911,10 +2855,7 @@ input[type="number"] {
     gap: 6px !important;
   }
   .rda-season-box {
-    padding: 10px 6px !important;
-  }
-  .rda-season-box-number {
-    font-size: 1.5rem !important;
+    min-height: 108px !important;
   }
   .rda-finance-row-item {
     padding: 8px 8px !important;

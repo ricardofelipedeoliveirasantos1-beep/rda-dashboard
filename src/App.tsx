@@ -1263,8 +1263,23 @@ export default function App() {
           className="header-menu-btn"
           onClick={() => setIsSidebarOpen(true)}
           aria-label="Abrir menu"
+          style={{
+            width: '46px',
+            height: '46px',
+            minWidth: '46px',
+            minHeight: '46px',
+            borderRadius: '14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'rgba(10, 18, 32, 0.85)',
+            border: '1.5px solid rgba(0, 212, 255, 0.85)',
+            boxShadow: '0 0 10px rgba(0, 212, 255, 0.35)',
+            padding: 0,
+            boxSizing: 'border-box'
+          }}
         >
-          <Menu size={24} />
+          <Menu size={22} />
         </button>
 
         <div className="header-center">
@@ -1289,11 +1304,19 @@ export default function App() {
             onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
             aria-label="Painel administrativo"
             style={{
+              width: '46px',
+              height: '46px',
+              minWidth: '46px',
+              minHeight: '46px',
+              borderRadius: '14px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              border: isUserMenuOpen ? '1.5px solid rgba(59, 130, 246, 0.7)' : '1.5px solid rgba(59, 130, 246, 0.45)',
-              boxShadow: isUserMenuOpen ? '0 0 16px rgba(59, 130, 246, 0.25)' : '0 0 12px rgba(59, 130, 246, 0.15)'
+              background: 'rgba(10, 18, 32, 0.85)',
+              border: isUserMenuOpen ? '1.5px solid #00d4ff' : '1.5px solid rgba(0, 212, 255, 0.85)',
+              boxShadow: isUserMenuOpen ? '0 0 16px rgba(0, 212, 255, 0.5)' : '0 0 10px rgba(0, 212, 255, 0.35)',
+              padding: 0,
+              boxSizing: 'border-box'
             }}
           >
             {currentUserRole === 'admin' ? (
@@ -1704,7 +1727,19 @@ export default function App() {
                 {currentUserRole === 'visitor' ? (
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
                   {/* VISITOR CARD 1 — ARRECADADO NO MÊS ATUAL */}
-                  <div className="dashboard-card dashboard-card--neon" style={{ padding: '16px' }}>
+                  <div
+                    className="rda-premium-card"
+                    style={{
+                      position: 'relative',
+                      background: 'radial-gradient(circle at 85% 15%, rgba(0, 180, 255, 0.12) 0%, rgba(6, 12, 26, 0.95) 55%, #030611 100%)',
+                      border: '2px solid #00c8ff',
+                      borderRadius: '26px',
+                      boxShadow: '0 0 18px rgba(0, 200, 255, 0.45), 0 0 35px rgba(0, 150, 255, 0.2), inset 0 0 20px rgba(0, 180, 255, 0.12)',
+                      padding: '16px 14px',
+                      overflow: 'hidden',
+                      marginBottom: 0
+                    }}
+                  >
                     <div className="card-header" style={{ marginBottom: '4px' }}>
                       <span className="card-title">
                         <DollarSign size={18} /> Arrecadado no Mês Atual
@@ -1756,7 +1791,19 @@ export default function App() {
                   </div>
 
                   {/* VISITOR CARD 2 — RESUMO MENSAL */}
-                  <div className="dashboard-card dashboard-card--neon" style={{ padding: '16px' }}>
+                  <div
+                    className="rda-premium-card"
+                    style={{
+                      position: 'relative',
+                      background: 'radial-gradient(circle at 85% 15%, rgba(0, 180, 255, 0.12) 0%, rgba(6, 12, 26, 0.95) 55%, #030611 100%)',
+                      border: '2px solid #00c8ff',
+                      borderRadius: '26px',
+                      boxShadow: '0 0 18px rgba(0, 200, 255, 0.45), 0 0 35px rgba(0, 150, 255, 0.2), inset 0 0 20px rgba(0, 180, 255, 0.12)',
+                      padding: '16px 14px',
+                      overflow: 'hidden',
+                      marginBottom: 0
+                    }}
+                  >
                     <div className="card-header" style={{ marginBottom: '16px' }}>
                       <span className="card-title">
                         <FileText size={18} /> Resumo Mensal (Atual)

@@ -28,8 +28,10 @@ describe('RDA — Dashboard Premium Cards (Fidelidade Visual à Referência)', (
     // 4 Blocos principais de métricas
     expect(screen.getByText('86')).toBeInTheDocument();
     expect(screen.getByText('Jogadores')).toBeInTheDocument();
-    expect(screen.getByText('22 Mensalistas')).toBeInTheDocument();
-    expect(screen.getByText('64 Diaristas')).toBeInTheDocument();
+    expect(screen.getByText('22')).toBeInTheDocument();
+    expect(screen.getByText('Mensalistas')).toBeInTheDocument();
+    expect(screen.getByText('64')).toBeInTheDocument();
+    expect(screen.getByText('Diaristas')).toBeInTheDocument();
 
     expect(screen.getByText('43')).toBeInTheDocument();
     expect(screen.getByText('Partidas')).toBeInTheDocument();
@@ -74,8 +76,8 @@ describe('RDA — Dashboard Premium Cards (Fidelidade Visual à Referência)', (
     expect(screen.getByText('Despesas (mês)')).toBeInTheDocument();
     expect(screen.getByText(/1\.412,00/)).toBeInTheDocument();
 
-    // Destaque do Saldo Líquido Acumulado
-    expect(screen.getByText('Saldo Líquido Acumulado')).toBeInTheDocument();
+    // Destaque do Saldo Líquido Atual
+    expect(screen.getByText('Saldo Líquido Atual')).toBeInTheDocument();
     expect(screen.getByText(/374,00/)).toBeInTheDocument();
   });
 
