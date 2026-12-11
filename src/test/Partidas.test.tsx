@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import Partidas from '../components/Partidas';
+import Partidas, { formatMatchLineupForWhatsApp } from '../components/Partidas';
 
 describe('Partidas Component', () => {
   const defaultProps = {
@@ -673,6 +673,150 @@ describe('Partidas — Menu de Três Pontos, Sorteio e Remoção de Jogadores', 
     // 2. Agora com sucesso
     failUpdate = false;
     alertMock.mockRestore();
+  });
+});
+
+describe('Partidas — Copiar Escalação para WhatsApp', () => {
+  const sampleInProgressMatch: any = {
+    id: 'match-wpp-1',
+    match_date: '2026-12-11',
+    match_time: '22:30:00',
+    location: 'Arena Ouro Preto | Campo A',
+    status: 'in_progress',
+    daily_total: 40,
+    team_count: 4,
+    players_per_team: 6,
+    created_at: '2026-12-11T10:00:00Z',
+    match_players: [
+      {
+        id: 'mp-1',
+        match_id: 'match-wpp-1',
+        player_id: 'p-1',
+        team: 'brasil',
+        category_at_match: 'Mensalista',
+        daily_fee_at_match: 0,
+        shirt_number: 22,
+        player: { name: 'Anthony', photo_url: null, position: 'Meia' }
+      },
+      {
+        id: 'mp-2',
+        match_id: 'match-wpp-1',
+        player_id: 'p-2',
+        team: 'brasil',
+        category_at_match: 'Diarista',
+        daily_fee_at_match: 20,
+        shirt_number: 23,
+        player: { name: 'Carlos', photo_url: null, position: 'Atacante' }
+      },
+      {
+        id: 'mp-3',
+        match_id: 'match-wpp-1',
+        player_id: 'p-3',
+        team: 'portugal',
+        category_at_match: 'Mensalista',
+        daily_fee_at_match: 0,
+        shirt_number: 15,
+        player: { name: 'Bruno', photo_url: null, position: 'Goleiro' }
+      },
+      {
+        id: 'mp-4',
+        match_id: 'match-wpp-1',
+        player_id: 'p-4',
+        team: 'japao',
+        category_at_match: 'Diarista',
+        daily_fee_at_match: 20,
+        shirt_number: 8,
+        player: { name: 'Lucas', photo_url: null, position: 'Zagueiro' }
+      }
+    ],
+    match_player_stats: []
+  };
+
+  it('formata a escalação exatamente no padrão oficial do WhatsApp com cabeçalho, contagens, emojis e números de camisa', () => {
+    const text = formatMatchLineupForWhatsApp(sampleInProgressMatch, 'RDA');
+
+    expect(text).toContain('⚽ *ESCALAÇÃO OFICIAL — RDA*');
+    expect(text).toContain('🏆 FUT 7 • Temporada 2026');
+    expect(text).toContain('📅 11/12/2026 às 22:30');
+    expect(text).toContain('📍 Arena Ouro Preto');
+    expect(text).toContain('👥 4 atletas (2 Mensalistas • 2 Diaristas • 1 Goleiros)');
+    expect(text).toContain('🇧🇷 *BRASIL*\n👕 *22* - Anthony\n👕 *23* - Carlos (Diarista)');
+    expect(text).toContain('🇵🇹 *PORTUGAL*\n👕 *15* - Bruno');
+    expect(text).toContain('🇯🇵 *JAPÃO*\n👕 *08* - Lucas (Diarista)');
+    expect(text).not.toContain('🇺🇾 *URUGUAI*');
+  });
+
+  it('omite a contagem de Goleiros no cabeçalho quando não houver goleiros na partida', () => {
+    const matchNoGk = {
+      ...sampleInProgressMatch,
+      match_players: sampleInProgressMatch.match_players.filter((mp: any) => mp.player.position !== 'Goleiro')
+    };
+    const text = formatMatchLineupForWhatsApp(matchNoGk, 'RDA');
+    expect(text).toContain('👥 3 atletas (1 Mensalistas • 2 Diaristas)');
+    expect(text).not.toContain('Goleiros');
+  });
+
+  it('renderiza o botão COPIAR PARA WHATSAPP abaixo da partida Em andamento, copia para o clipboard e exibe feedback visual + toast', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const { supabase } = await import('../lib/supabase');
+
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true
+    });
+
+    const origImplementation = (supabase.from as any).getMockImplementation();
+    (supabase.from as any).mockImplementation((table: string) => {
+      if (table === 'matches') {
+        const query: any = {
+          select: vi.fn(() => query),
+          eq: vi.fn(() => query),
+          order: vi.fn(() => query),
+          then: vi.fn((resolve: any) => Promise.resolve({ data: [sampleInProgressMatch], error: null }).then(resolve))
+        };
+        return query;
+      }
+      if (table === 'settings') {
+        const query: any = {
+          select: vi.fn(() => query),
+          eq: vi.fn(() => query),
+          single: vi.fn(() => Promise.resolve({ data: { daily_fee: 20, default_location: 'Arena Ouro Preto' }, error: null }))
+        };
+        return query;
+      }
+      if (table === 'players') {
+        const query: any = {
+          select: vi.fn(() => query),
+          eq: vi.fn(() => query),
+          order: vi.fn(() => Promise.resolve({ data: [], error: null }))
+        };
+        return query;
+      }
+      return origImplementation ? origImplementation(table) : {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        order: vi.fn().mockResolvedValue({ data: [], error: null })
+      };
+    });
+
+    render(<Partidas mode="partidas" userRole="admin" can={() => true} />);
+
+    const copyBtn = await screen.findByTestId('btn-copy-whatsapp-match-wpp-1');
+    expect(copyBtn).toHaveTextContent('COPIAR PARA WHATSAPP');
+
+    fireEvent.click(copyBtn);
+
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledTimes(1);
+      expect(writeTextMock).toHaveBeenCalledWith(formatMatchLineupForWhatsApp(sampleInProgressMatch, 'RDA'));
+      expect(copyBtn).toHaveTextContent('✅ ESCALAÇÃO COPIADA!');
+      expect(screen.getByTestId('whatsapp-copy-toast')).toBeInTheDocument();
+    });
+
+    if (origImplementation) {
+      (supabase.from as any).mockImplementation(origImplementation);
+    }
   });
 });
 

@@ -478,247 +478,244 @@ export default function HistoricoTemporadas({
         /* VISÃO PRINCIPAL DE TEMPORADAS */
         <div style={{ padding: '0 20px', display: 'flex', flexDirection: 'column', gap: '22px' }}>
           
-          {/* BARRA SUPERIOR DE CONTROLE: SELETOR DE ANO + BADGE DE STATUS + BOTÕES ADMIN */}
+          {/* BARRA SUPERIOR DE CONTROLE: GRID 2x2 SIMÉTRICO */}
           <div
+            className="w-full overflow-hidden p-3"
             style={{
               backgroundColor: '#111114',
               borderRadius: '16px',
-              padding: '16px 20px',
+              padding: '12px',
               border: '1px solid rgba(255,255,255,0.08)',
               boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '14px',
               width: '100%',
+              overflow: 'hidden',
               boxSizing: 'border-box'
             }}
           >
-            {/* 2. LINHA DE TEMPORADA, ANO E STATUS: GRID DE 3 COLUNAS IGUAIS */}
             <div
-              className="w-full grid grid-cols-3 gap-2.5 items-stretch"
+              className="grid grid-cols-2 gap-2.5 w-full"
               style={{
                 width: '100%',
                 display: 'grid',
-                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
                 gap: '10px',
-                alignItems: 'stretch'
+                boxSizing: 'border-box'
               }}
             >
-              {/* COLUNA 1: CARD TEMPORADA */}
+              {/* 1. BLOCO SUPERIOR ESQUERDO: SELETOR DE TEMPORADA */}
               <div
-                className="rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 h-11 sm:h-12 px-1 sm:px-2 text-center"
+                className="h-12 w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 flex items-center justify-center gap-1.5"
                 style={{
-                  height: '46px',
+                  height: '48px',
+                  width: '100%',
                   borderRadius: '12px',
-                  backgroundColor: '#18181f',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  backgroundColor: '#18181b',
+                  border: '1px solid #27272a',
+                  padding: '0 12px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '6px',
-                  width: '100%',
-                  boxSizing: 'border-box'
+                  boxSizing: 'border-box',
+                  overflow: 'hidden'
                 }}
               >
-                <Calendar size={15} color="#a78bfa" className="shrink-0" />
-                <span
-                  style={{
-                    fontSize: '0.78rem',
-                    fontWeight: 800,
-                    color: '#cbd5e1',
-                    letterSpacing: '0.05em'
-                  }}
-                  className="whitespace-nowrap"
-                >
-                  TEMPORADA
-                </span>
+                <Calendar size={15} color="#a78bfa" style={{ flexShrink: 0 }} />
+                <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', maxWidth: '100%' }}>
+                  <select
+                    value={currentYear}
+                    onChange={(e) => handleYearChange(e.target.value)}
+                    disabled={loadingSeasons}
+                    aria-label="Selecionar ano da temporada"
+                    style={{
+                      appearance: 'none',
+                      WebkitAppearance: 'none',
+                      backgroundColor: 'transparent',
+                      color: '#ffffff',
+                      fontSize: '12px',
+                      fontWeight: 800,
+                      padding: '0 16px 0 2px',
+                      border: 'none',
+                      outline: 'none',
+                      cursor: 'pointer',
+                      lineHeight: 1.2
+                    }}
+                  >
+                    {seasonsList.map(s => (
+                      <option key={s.year} value={s.year} style={{ backgroundColor: '#18181b', color: '#fff' }}>
+                        Temp {s.year}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={13}
+                    color="#a78bfa"
+                    style={{ position: 'absolute', right: '0px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
+                  />
+                </div>
               </div>
 
-              {/* COLUNA 2: SELETOR DE ANO */}
+              {/* 2. BLOCO SUPERIOR DIREITO: STATUS DA TEMPORADA */}
               <div
-                className="relative w-full h-11 sm:h-12 rounded-xl"
+                className="h-12 w-full rounded-xl bg-emerald-950/40 border border-emerald-500/60 px-3 flex items-center justify-center gap-1.5"
                 style={{
-                  position: 'relative',
+                  height: '48px',
                   width: '100%',
-                  height: '46px'
-                }}
-              >
-                <select
-                  value={currentYear}
-                  onChange={(e) => handleYearChange(e.target.value)}
-                  disabled={loadingSeasons}
-                  className="w-full h-full rounded-xl font-extrabold text-xs sm:text-sm appearance-none cursor-pointer text-center"
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    appearance: 'none',
-                    backgroundColor: '#18181f',
-                    color: '#ffffff',
-                    fontSize: '0.82rem',
-                    fontWeight: 800,
-                    padding: '0 24px 0 8px',
-                    borderRadius: '12px',
-                    border: '1.5px solid rgba(124, 58, 237, 0.45)',
-                    outline: 'none',
-                    cursor: 'pointer',
-                    boxShadow: '0 0 12px rgba(124, 58, 237, 0.2)',
-                    textAlign: 'center',
-                    textAlignLast: 'center',
-                    boxSizing: 'border-box'
-                  }}
-                >
-                  {seasonsList.map(s => (
-                    <option key={s.year} value={s.year} style={{ backgroundColor: '#18181b', color: '#fff' }}>
-                      Ano {s.year} {s.status === 'finalized' ? '🔒' : '⚽'}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={15}
-                  color="#a78bfa"
-                  style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
-                />
-              </div>
-
-              {/* COLUNA 3: BADGE DE STATUS */}
-              <div
-                className="rounded-xl flex items-center justify-center gap-1.5 h-11 sm:h-12 px-1 sm:px-2 text-center whitespace-nowrap overflow-hidden"
-                style={{
-                  height: '46px',
                   borderRadius: '12px',
+                  padding: '0 12px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: '5px',
-                  width: '100%',
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  letterSpacing: '0.03em',
-                  color: statusBadge.color,
-                  backgroundColor: statusBadge.bg,
-                  border: statusBadge.border,
-                  boxShadow: statusBadge.glow,
-                  whiteSpace: 'nowrap',
-                  boxSizing: 'border-box'
+                  gap: '6px',
+                  backgroundColor: activeSeasonData.status === 'in_progress' ? 'rgba(6, 78, 59, 0.45)' : statusBadge.bg,
+                  border: activeSeasonData.status === 'in_progress' ? '1px solid rgba(16, 185, 129, 0.6)' : statusBadge.border,
+                  boxShadow: activeSeasonData.status === 'in_progress' ? '0 0 12px rgba(16, 185, 129, 0.25)' : statusBadge.glow,
+                  boxSizing: 'border-box',
+                  overflow: 'hidden'
                 }}
               >
-                {statusBadge.icon}
-                <span className="truncate">{statusBadge.label}</span>
+                <span
+                  style={{
+                    width: '7px',
+                    height: '7px',
+                    borderRadius: '50%',
+                    backgroundColor: activeSeasonData.status === 'in_progress' ? '#34d399' : statusBadge.color,
+                    boxShadow: `0 0 6px ${activeSeasonData.status === 'in_progress' ? '#34d399' : statusBadge.color}`,
+                    flexShrink: 0
+                  }}
+                />
+                <span
+                  className="text-[11px] sm:text-xs font-bold tracking-wide text-emerald-400 whitespace-nowrap"
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    letterSpacing: '0.04em',
+                    color: activeSeasonData.status === 'in_progress' ? '#34d399' : statusBadge.color,
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {statusBadge.label}
+                </span>
               </div>
-            </div>
 
-            {/* 3. BOTÕES ADMINISTRATIVOS: GRID DINÂMICO 100% LARGURA */}
-            {hasAnyAdminAction && (
-              <div
-                className={`w-full grid ${showActionLeftBtn && showActionRightBtn ? 'grid-cols-2' : 'grid-cols-1'} gap-3`}
-                style={{
-                  width: '100%',
-                  display: 'grid',
-                  gridTemplateColumns: showActionLeftBtn && showActionRightBtn ? '1fr 1fr' : '1fr',
-                  gap: '12px'
-                }}
-              >
-                {/* BOTÃO FINALIZAR TEMPORADA OU REABRIR */}
-                {showActionLeftBtn && (
-                  activeSeasonData.status !== 'finalized' ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActionReason(`Encerramento oficial da temporada ${currentYear}`);
-                        setShowFinalizeModal(true);
-                      }}
-                      className="w-full h-11 sm:h-12 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
-                      style={{
-                        width: '100%',
-                        height: '46px',
-                        borderRadius: '12px',
-                        backgroundColor: 'rgba(234, 179, 8, 0.12)',
-                        color: '#facc15',
-                        border: '1px solid #facc15',
-                        fontSize: '0.82rem',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '8px',
-                        boxShadow: '0 0 12px rgba(250, 204, 21, 0.2)',
-                        transition: 'all 0.2s',
-                        boxSizing: 'border-box'
-                      }}
-                    >
-                      <Lock size={15} />
-                      <span className="truncate">Finalizar Temporada</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActionReason(`Reabertura da temporada ${currentYear} para conferência`);
-                        setShowReopenModal(true);
-                      }}
-                      className="w-full h-11 sm:h-12 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
-                      style={{
-                        width: '100%',
-                        height: '46px',
-                        borderRadius: '12px',
-                        backgroundColor: 'rgba(0, 229, 255, 0.12)',
-                        color: '#00e5ff',
-                        border: '1px solid #00e5ff',
-                        fontSize: '0.82rem',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '8px',
-                        boxShadow: '0 0 12px rgba(0, 229, 255, 0.2)',
-                        transition: 'all 0.2s',
-                        boxSizing: 'border-box'
-                      }}
-                    >
-                      <Unlock size={15} />
-                      <span className="truncate">Reabrir Temporada</span>
-                    </button>
-                  )
-                )}
-
-                {/* BOTÃO NOVA TEMPORADA */}
-                {showActionRightBtn && (
+              {/* 3. BLOCO INFERIOR ESQUERDO: FINALIZAR / REABRIR TEMPORADA */}
+              {hasAnyAdminAction && showActionLeftBtn && (
+                activeSeasonData.status !== 'finalized' ? (
                   <button
                     type="button"
                     onClick={() => {
-                      const nextYr = (Number(currentYear) + 1).toString();
-                      setNewSeasonYear(nextYr);
-                      setNewSeasonStartDate(`${nextYr}-01-01`);
-                      setShowCreateModal(true);
+                      setActionReason(`Encerramento oficial da temporada ${currentYear}`);
+                      setShowFinalizeModal(true);
                     }}
-                    className="w-full h-11 sm:h-12 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
+                    className="h-12 w-full rounded-xl bg-amber-950/30 border border-amber-500/60 px-3 flex items-center justify-center gap-2 text-amber-400 cursor-pointer transition-all"
                     style={{
+                      height: '48px',
                       width: '100%',
-                      height: '46px',
                       borderRadius: '12px',
-                      background: 'linear-gradient(135deg, #7c3aed, #4f46e5)',
-                      color: '#ffffff',
-                      border: '1px solid rgba(167, 139, 250, 0.4)',
-                      fontSize: '0.82rem',
-                      fontWeight: 900,
-                      cursor: 'pointer',
+                      backgroundColor: 'rgba(69, 26, 3, 0.4)',
+                      border: '1px solid rgba(245, 158, 11, 0.6)',
+                      padding: '0 12px',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: '8px',
-                      boxShadow: '0 4px 16px rgba(124, 58, 237, 0.4)',
+                      color: '#fbbf24',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer',
+                      boxShadow: '0 0 12px rgba(245, 158, 11, 0.18)',
                       transition: 'all 0.2s',
-                      boxSizing: 'border-box'
+                      boxSizing: 'border-box',
+                      overflow: 'hidden',
+                      gridColumn: !showActionRightBtn ? 'span 2' : undefined
                     }}
                   >
-                    <Plus size={16} strokeWidth={3} />
-                    <span className="truncate">Nova Temporada</span>
+                    <Lock size={16} className="w-4 h-4 shrink-0" style={{ flexShrink: 0 }} />
+                    <span className="text-xs font-bold whitespace-nowrap" style={{ fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                      Finalizar
+                    </span>
                   </button>
-                )}
-              </div>
-            )}
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionReason(`Reabertura da temporada ${currentYear} para conferência`);
+                      setShowReopenModal(true);
+                    }}
+                    className="h-12 w-full rounded-xl px-3 flex items-center justify-center gap-2 cursor-pointer transition-all"
+                    style={{
+                      height: '48px',
+                      width: '100%',
+                      borderRadius: '12px',
+                      backgroundColor: 'rgba(0, 229, 255, 0.12)',
+                      border: '1px solid rgba(0, 229, 255, 0.6)',
+                      padding: '0 12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      color: '#00e5ff',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer',
+                      boxShadow: '0 0 12px rgba(0, 229, 255, 0.2)',
+                      transition: 'all 0.2s',
+                      boxSizing: 'border-box',
+                      overflow: 'hidden',
+                      gridColumn: !showActionRightBtn ? 'span 2' : undefined
+                    }}
+                  >
+                    <Unlock size={16} className="w-4 h-4 shrink-0" style={{ flexShrink: 0 }} />
+                    <span className="text-xs font-bold whitespace-nowrap" style={{ fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                      Reabrir
+                    </span>
+                  </button>
+                )
+              )}
+
+              {/* 4. BLOCO INFERIOR DIREITO: + NOVA TEMPORADA */}
+              {hasAnyAdminAction && showActionRightBtn && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextYr = (Number(currentYear) + 1).toString();
+                    setNewSeasonYear(nextYr);
+                    setNewSeasonStartDate(`${nextYr}-01-01`);
+                    setShowCreateModal(true);
+                  }}
+                  className="h-12 w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3 flex items-center justify-center gap-2 text-white cursor-pointer transition-all"
+                  style={{
+                    height: '48px',
+                    width: '100%',
+                    borderRadius: '12px',
+                    backgroundColor: '#4f46e5',
+                    border: '1px solid rgba(129, 140, 248, 0.5)',
+                    padding: '0 12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    color: '#ffffff',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    whiteSpace: 'nowrap',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 16px rgba(79, 70, 229, 0.4)',
+                    transition: 'all 0.2s',
+                    boxSizing: 'border-box',
+                    overflow: 'hidden',
+                    gridColumn: !showActionLeftBtn ? 'span 2' : undefined
+                  }}
+                >
+                  <Plus size={16} strokeWidth={3} className="w-4 h-4 shrink-0" style={{ flexShrink: 0 }} />
+                  <span className="text-xs font-bold whitespace-nowrap" style={{ fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                    Nova Temp
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* 4 CARDS DE DESTAQUE DO ANO */}

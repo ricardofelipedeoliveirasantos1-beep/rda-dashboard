@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { invalidateCache } from '../services/dataCache';
 import { solveDraw, validateAllTeamsTactical, evaluateTeamTacticalFormation } from '../services/sorteioService';
@@ -96,6 +96,78 @@ interface PartidasProps {
   selectedSeason?: string;
 }
 
+const WHATSAPP_TEAMS: Array<{
+  code: 'brasil' | 'portugal' | 'japao' | 'uruguai';
+  name: string;
+  emoji: string;
+  defaultShirts: number[];
+}> = [
+  { code: 'brasil', name: 'BRASIL', emoji: '🇧🇷', defaultShirts: [22, 23, 25, 26, 27, 28] },
+  { code: 'portugal', name: 'PORTUGAL', emoji: '🇵🇹', defaultShirts: [15, 16, 17, 18, 19, 20] },
+  { code: 'japao', name: 'JAPÃO', emoji: '🇯🇵', defaultShirts: [8, 9, 10, 11, 13, 14] },
+  { code: 'uruguai', name: 'URUGUAI', emoji: '🇺🇾', defaultShirts: [31, 32, 33, 34, 35, 36] }
+];
+
+export function formatMatchLineupForWhatsApp(match: Match, organizationName = 'RDA'): string {
+  const formatLabel = match.players_per_team
+    ? (match.players_per_team === 6 ? 'FUT 7' : `FUT ${match.players_per_team}`)
+    : 'FUT 7';
+  const seasonYear = getMatchYear(match.match_date) || String(new Date().getFullYear());
+  const formattedDate = match.match_date ? match.match_date.split('-').reverse().join('/') : '';
+  const formattedTime = match.match_time ? match.match_time.slice(0, 5) : '';
+  const locationName = (match.location || '').split('|')[0].trim() || 'Local a definir';
+
+  const allMatchPlayers = match.match_players || [];
+  const totalAthletes = allMatchPlayers.length;
+  const totalMensalistas = allMatchPlayers.filter(mp => mp.category_at_match === 'Mensalista').length;
+  const totalDiaristas = allMatchPlayers.filter(mp => mp.category_at_match === 'Diarista').length;
+  const totalGoleiros = allMatchPlayers.filter(
+    mp => (mp.player?.position || '').trim().toLowerCase() === 'goleiro'
+  ).length;
+
+  const countParts = [`${totalMensalistas} Mensalistas`, `${totalDiaristas} Diaristas`];
+  if (totalGoleiros > 0) {
+    countParts.push(`${totalGoleiros} Goleiros`);
+  }
+
+  const headerLines = [
+    `⚽ *ESCALAÇÃO OFICIAL — ${organizationName}*`,
+    `🏆 ${formatLabel} • Temporada ${seasonYear}`,
+    `📅 ${formattedDate} às ${formattedTime}`,
+    `📍 ${locationName}`,
+    `👥 ${totalAthletes} atletas (${countParts.join(' • ')})`
+  ];
+
+  const teamBlocks: string[] = [];
+
+  for (const team of WHATSAPP_TEAMS) {
+    const teamPlayers = allMatchPlayers.filter(mp => mp.team === team.code);
+    if (teamPlayers.length === 0) continue;
+
+    const usedShirts = new Set<number>();
+    teamPlayers.forEach(mp => {
+      if (mp.shirt_number != null) usedShirts.add(mp.shirt_number);
+    });
+    const fallbackShirts = team.defaultShirts.filter(n => !usedShirts.has(n));
+    let fallbackIdx = 0;
+
+    const playerLines = teamPlayers.map(mp => {
+      const resolvedShirt =
+        mp.shirt_number != null
+          ? mp.shirt_number
+          : (fallbackIdx < fallbackShirts.length ? fallbackShirts[fallbackIdx++] : null);
+      const shirtStr = resolvedShirt != null ? String(resolvedShirt).padStart(2, '0') : '--';
+      const playerName = mp.player?.name || 'Jogador';
+      const diaristaSuffix = mp.category_at_match === 'Diarista' ? ' (Diarista)' : '';
+      return `👕 *${shirtStr}* - ${playerName}${diaristaSuffix}`;
+    });
+
+    teamBlocks.push(`${team.emoji} *${team.name}*\n${playerLines.join('\n')}`);
+  }
+
+  return [headerLines.join('\n'), ...teamBlocks].join('\n\n');
+}
+
 export default function Partidas({ mode = 'partidas', userRole, can, selectedSeason }: PartidasProps) {
   const [seasonFilter, setSeasonFilter] = useState<string>(() => selectedSeason || 'all');
 
@@ -144,6 +216,58 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
   const [error, setError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [showSuccessMessage, setShowSuccessMessage] = useState(false);
+
+  // WhatsApp copy feedback states
+  const [copiedMatchId, setCopiedMatchId] = useState<string | null>(null);
+  const [whatsappToast, setWhatsappToast] = useState<string | null>(null);
+  const copyFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyFeedbackTimerRef.current) {
+        clearTimeout(copyFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyMatchForWhatsApp = async (match: Match) => {
+    const formattedText = formatMatchLineupForWhatsApp(match, 'RDA');
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(formattedText);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = formattedText;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+
+      setCopiedMatchId(match.id);
+      setWhatsappToast('Escalação copiada! Cole no grupo do WhatsApp.');
+
+      if (copyFeedbackTimerRef.current) {
+        clearTimeout(copyFeedbackTimerRef.current);
+      }
+      copyFeedbackTimerRef.current = setTimeout(() => {
+        setCopiedMatchId(null);
+        setWhatsappToast(null);
+      }, 3000);
+    } catch (err) {
+      console.error('Erro ao copiar escalação para WhatsApp:', err);
+      setWhatsappToast('Não foi possível copiar automaticamente. Tente novamente.');
+      if (copyFeedbackTimerRef.current) {
+        clearTimeout(copyFeedbackTimerRef.current);
+      }
+      copyFeedbackTimerRef.current = setTimeout(() => {
+        setWhatsappToast(null);
+      }, 3000);
+    }
+  };
 
   // Expanded match IDs in history list
   const [expandedMatchIds, setExpandedMatchIds] = useState<Set<string>>(new Set());
@@ -1651,9 +1775,11 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
               const totalBlue = (match.match_player_stats || []).reduce((sum, s) => sum + s.blue_cards, 0);
               const totalRed = (match.match_player_stats || []).reduce((sum, s) => sum + s.red_cards, 0);
 
+              const isCopied = copiedMatchId === match.id;
+
               return (
+                <div key={match.id} style={{ display: 'flex', flexDirection: 'column', gap: '12px', width: '100%' }}>
                 <article 
-                  key={match.id}
                   className="dashboard-card"
                   style={{ 
                     cursor: 'pointer',
@@ -2151,12 +2277,102 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
                     </div>
                   )}
                 </article>
+
+                {match.status === 'in_progress' && (
+                  <button
+                    type="button"
+                    data-testid={`btn-copy-whatsapp-${match.id}`}
+                    onClick={() => handleCopyMatchForWhatsApp(match)}
+                    style={{
+                      width: '100%',
+                      minHeight: '64px',
+                      padding: '16px 20px',
+                      borderRadius: '18px',
+                      background: isCopied
+                        ? 'linear-gradient(135deg, rgba(22, 101, 52, 0.96) 0%, rgba(5, 46, 22, 0.98) 100%)'
+                        : 'linear-gradient(135deg, rgba(6, 46, 25, 0.95) 0%, rgba(4, 22, 14, 0.98) 100%)',
+                      border: isCopied ? '2px solid #4ade80' : '1.5px solid #25D366',
+                      boxShadow: isCopied
+                        ? '0 0 24px rgba(74, 222, 128, 0.5), inset 0 0 14px rgba(74, 222, 128, 0.2)'
+                        : '0 0 18px rgba(37, 211, 102, 0.35), inset 0 0 12px rgba(37, 211, 102, 0.12)',
+                      color: '#ffffff',
+                      fontSize: '0.95rem',
+                      fontWeight: 800,
+                      letterSpacing: '0.06em',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '12px',
+                      cursor: 'pointer',
+                      boxSizing: 'border-box',
+                      transition: 'all 0.2s ease'
+                    }}
+                  >
+                    {!isCopied && (
+                      <svg
+                        width="24"
+                        height="24"
+                        viewBox="0 0 24 24"
+                        fill="#25D366"
+                        aria-hidden="true"
+                        style={{
+                          flexShrink: 0,
+                          filter: 'drop-shadow(0 0 6px rgba(37, 211, 102, 0.65))'
+                        }}
+                      >
+                        <path d="M20.52 3.48A11.86 11.86 0 0 0 12.05 0C5.5 0 .16 5.33.16 11.89c0 2.1.55 4.14 1.59 5.95L0 24l6.33-1.66a11.86 11.86 0 0 0 5.72 1.46h.01c6.55 0 11.89-5.34 11.89-11.9 0-3.18-1.24-6.16-3.43-8.42ZM12.06 21.8h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.86 9.86 0 0 1-1.51-5.27c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.89 7c0 5.46-4.44 9.9-9.88 9.9Zm5.42-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.39-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35Z" />
+                      </svg>
+                    )}
+                    <span
+                      style={{
+                        textShadow: isCopied
+                          ? '0 0 10px rgba(74, 222, 128, 0.7)'
+                          : '0 0 10px rgba(37, 211, 102, 0.45)'
+                      }}
+                    >
+                      {isCopied ? '✅ ESCALAÇÃO COPIADA!' : 'COPIAR PARA WHATSAPP'}
+                    </span>
+                  </button>
+                )}
+                </div>
               );
             })}
           </div>
         ) : (
           <div className="dashboard-card dashboard-card--neon" style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--text-secondary)' }}>
             Nenhuma partida registrada{seasonFilter !== 'all' ? ` para a temporada ${seasonFilter}.` : '.'}
+          </div>
+        )}
+
+        {whatsappToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="whatsapp-copy-toast"
+            style={{
+              position: 'fixed',
+              bottom: '86px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 1200,
+              background: 'linear-gradient(135deg, rgba(6, 78, 59, 0.96) 0%, rgba(5, 46, 22, 0.98) 100%)',
+              border: '1.5px solid #25D366',
+              boxShadow: '0 8px 28px rgba(0, 0, 0, 0.65), 0 0 18px rgba(37, 211, 102, 0.45)',
+              color: '#ffffff',
+              padding: '12px 18px',
+              borderRadius: '14px',
+              fontSize: '0.84rem',
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              whiteSpace: 'nowrap',
+              maxWidth: 'calc(100vw - 32px)',
+              boxSizing: 'border-box'
+            }}
+          >
+            <CheckCircle2 size={18} style={{ color: '#4ade80', flexShrink: 0 }} />
+            <span>{whatsappToast}</span>
           </div>
         )}
       </div>
