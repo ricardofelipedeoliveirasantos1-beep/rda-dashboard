@@ -1935,6 +1935,7 @@ export const AniversariantesCard: React.FC<AniversariantesCardProps> = ({
                       alt={player.name}
                       className="rda-birthday-avatar-img"
                       loading="lazy"
+                      decoding="async"
                     />
                   ) : (
                     <div className="rda-birthday-avatar-placeholder">

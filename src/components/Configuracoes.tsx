@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { getCachedData, invalidateCache, CACHE_TTL } from '../services/dataCache';
-import { DollarSign, Save, AlertCircle, Check, ClipboardList, History, ChevronDown, ChevronUp, FileText, Users, User, Shield, Plus, X, Loader2, Eye, EyeOff, Calendar, Trophy, Lock, Edit3, Sparkles, CheckCircle2, Clock } from 'lucide-react';
+import { DollarSign, Save, AlertCircle, Check, ClipboardList, History, ChevronDown, ChevronUp, FileText, Users, User, Shield, Plus, X, Loader2, Eye, EyeOff, Calendar, Trophy, Lock, Edit3, Sparkles, CheckCircle2, Clock, Wrench } from 'lucide-react';
 import LancarHistoricoManual from './LancarHistoricoManual';
 import ImportarPlanilha from './ImportarPlanilha';
 import type { AssistantPermissions } from '../App';
@@ -30,6 +30,8 @@ interface ConfiguracoesProps {
   setAppLogoUrl: React.Dispatch<React.SetStateAction<string | null>>;
   selectedSeason?: string;
   onSelectSeason?: (season: string) => void;
+  maintenanceMode?: boolean;
+  onMaintenanceModeChange?: (enabled: boolean) => void;
 }
 
 interface AssistantProfile {
@@ -74,8 +76,51 @@ export default function Configuracoes({
   appLogoUrl,
   setAppLogoUrl,
   selectedSeason,
-  onSelectSeason
+  onSelectSeason,
+  maintenanceMode = false,
+  onMaintenanceModeChange
 }: ConfiguracoesProps) {
+  const [isMaintenanceOpen, setIsMaintenanceOpen] = useState<boolean>(false);
+  const [isMaintenanceEnabled, setIsMaintenanceEnabled] = useState<boolean>(maintenanceMode);
+  const [savingMaintenance, setSavingMaintenance] = useState<boolean>(false);
+  const [maintenanceFeedback, setMaintenanceFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  useEffect(() => {
+    setIsMaintenanceEnabled(maintenanceMode);
+  }, [maintenanceMode]);
+
+  const handleToggleMaintenanceMode = async () => {
+    if (_userRole !== 'admin' || savingMaintenance) return;
+    const nextValue = !isMaintenanceEnabled;
+    setSavingMaintenance(true);
+    setMaintenanceFeedback(null);
+    try {
+      const { error: updateError } = await supabase
+        .from('settings')
+        .upsert(
+          { id: 'default', modo_manutencao: nextValue },
+          { onConflict: 'id' }
+        );
+      if (updateError) throw updateError;
+      invalidateCache('settings');
+      setIsMaintenanceEnabled(nextValue);
+      onMaintenanceModeChange?.(nextValue);
+      setMaintenanceFeedback({
+        type: 'success',
+        message: nextValue
+          ? 'Modo Manutenção ATIVADO! Visitantes e jogadores verão a tela de aviso.'
+          : 'Modo Manutenção DESATIVADO! O aplicativo está liberado para todos.'
+      });
+    } catch (err: any) {
+      console.error('Erro ao alterar modo de manutenção:', err);
+      setMaintenanceFeedback({
+        type: 'error',
+        message: 'Não foi possível salvar o Modo Manutenção. Verifique se a migration SQL foi aplicada no Supabase.'
+      });
+    } finally {
+      setSavingMaintenance(false);
+    }
+  };
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [monthlyFeeInput, setMonthlyFeeInput] = useState('R$ 0,00');
@@ -133,7 +178,8 @@ export default function Configuracoes({
     manage_monthly_payments: false,
     create_notices: false, edit_notices: false, delete_notices: false,
     import_history: false, adjust_balance: false,
-    view_seasons: true, finalize_season: false, edit_season: false, reopen_season: false
+    view_seasons: true, finalize_season: false, edit_season: false, reopen_season: false,
+    manage_player_exemption: false, copy_whatsapp_summary: false
   });
   const [savingPerms, setSavingPerms] = useState(false);
 
@@ -627,6 +673,8 @@ export default function Configuracoes({
         finalize_season: perms.finalize_season ?? false,
         edit_season: perms.edit_season ?? false,
         reopen_season: perms.reopen_season ?? false,
+        manage_player_exemption: perms.manage_player_exemption ?? false,
+        copy_whatsapp_summary: perms.copy_whatsapp_summary ?? false,
       });
     } else {
       setEditPerms({
@@ -641,6 +689,8 @@ export default function Configuracoes({
         finalize_season: false,
         edit_season: false,
         reopen_season: false,
+        manage_player_exemption: false,
+        copy_whatsapp_summary: false,
       });
     }
   };
@@ -935,6 +985,111 @@ export default function Configuracoes({
         <h1 style={{ fontSize: '1.75rem', fontWeight: 800, background: 'linear-gradient(135deg, #ffffff, #a3a3a3)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Configurações</h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '4px' }}>Gerencie as regras e valores padrão do RDA.</p>
       </div>
+
+      {/* MODO MANUTENÇÃO (EXCLUSIVO ADMIN — ACORDEÃO FECHADO POR PADRÃO) */}
+      {_userRole === 'admin' && (
+        <section
+          data-testid="card-modo-manutencao"
+          className="dashboard-card dashboard-card--neon"
+          style={{ gap: isMaintenanceOpen ? '16px' : '0' }}
+        >
+          <div
+            className="card-header"
+            onClick={() => setIsMaintenanceOpen(!isMaintenanceOpen)}
+            style={{ cursor: 'pointer', userSelect: 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}
+          >
+            <span className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Wrench size={18} style={{ color: '#00e5ff' }} /> MODO MANUTENÇÃO
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+              <span
+                data-testid="badge-modo-manutencao"
+                style={{
+                  fontSize: '10px',
+                  fontWeight: 800,
+                  padding: '2px 8px',
+                  borderRadius: '6px',
+                  letterSpacing: '0.04em',
+                  color: isMaintenanceEnabled ? '#FACC15' : '#94a3b8',
+                  backgroundColor: isMaintenanceEnabled ? 'rgba(250, 204, 21, 0.15)' : 'rgba(255, 255, 255, 0.06)',
+                  border: isMaintenanceEnabled ? '1px solid rgba(250, 204, 21, 0.45)' : '1px solid rgba(255, 255, 255, 0.1)',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {isMaintenanceEnabled ? 'ATIVO' : 'INATIVO'}
+              </span>
+              {isMaintenanceOpen ? (
+                <ChevronUp size={20} style={{ color: 'var(--text-muted)' }} />
+              ) : (
+                <ChevronDown size={20} style={{ color: 'var(--text-muted)' }} />
+              )}
+            </div>
+          </div>
+
+          {isMaintenanceOpen && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.45, flex: 1, minWidth: 0 }}>
+                  Bloqueia temporariamente o acesso de visitantes e jogadores enquanto você atualiza o app. Você (Admin) continua acessando normalmente.
+                </p>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isMaintenanceEnabled}
+                  aria-label="Alternar Modo Manutenção"
+                  data-testid="toggle-modo-manutencao"
+                  disabled={savingMaintenance}
+                  onClick={handleToggleMaintenanceMode}
+                  style={{
+                    width: '52px',
+                    height: '30px',
+                    borderRadius: '999px',
+                    padding: '3px',
+                    border: isMaintenanceEnabled ? '1.5px solid #FACC15' : '1.5px solid rgba(255, 255, 255, 0.18)',
+                    backgroundColor: isMaintenanceEnabled ? 'rgba(245, 158, 11, 0.35)' : 'rgba(255, 255, 255, 0.08)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: isMaintenanceEnabled ? 'flex-end' : 'flex-start',
+                    cursor: savingMaintenance ? 'wait' : 'pointer',
+                    flexShrink: 0,
+                    transition: 'all 0.2s ease',
+                    boxSizing: 'border-box'
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '22px',
+                      height: '22px',
+                      borderRadius: '50%',
+                      backgroundColor: isMaintenanceEnabled ? '#FACC15' : '#94a3b8',
+                      boxShadow: isMaintenanceEnabled ? '0 0 8px rgba(250, 204, 21, 0.7)' : 'none',
+                      display: 'block',
+                      transition: 'all 0.2s ease'
+                    }}
+                  />
+                </button>
+              </div>
+
+              {maintenanceFeedback && (
+                <div
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: '10px',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    color: maintenanceFeedback.type === 'success' ? '#00E676' : '#f87171',
+                    backgroundColor: maintenanceFeedback.type === 'success' ? 'rgba(0, 230, 118, 0.1)' : 'rgba(239, 68, 68, 0.12)',
+                    border: maintenanceFeedback.type === 'success' ? '1px solid rgba(0, 230, 118, 0.35)' : '1px solid rgba(239, 68, 68, 0.4)'
+                  }}
+                >
+                  {maintenanceFeedback.message}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* CARD DE TEMPORADAS E HISTÓRICO */}
       <section className="dashboard-card dashboard-card--neon" style={{ gap: isTemporadasOpen ? '16px' : '0' }}>
@@ -1699,6 +1854,8 @@ export default function Configuracoes({
               { key: 'manage_finance' as const, label: 'Gerenciar Financeiro', description: 'Permite cadastrar gastos, realizar lançamentos e operar o financeiro.' },
               { key: 'adjust_balance' as const, label: 'Ajustar Saldo Acumulado', description: 'Permite adicionar valores ou corrigir o saldo acumulado do caixa na área Financeira.' },
               { key: 'manage_monthly_payments' as const, label: 'Gerenciar Mensalidades', description: 'Permite registrar ou alterar pagamentos de mensalistas.' },
+              { key: 'manage_player_exemption' as const, label: 'Gerenciar isenção de mensalidade (marcar atleta isento e ver aba Isentos)' },
+              { key: 'copy_whatsapp_summary' as const, label: 'Copiar resumo financeiro para WhatsApp' },
               { key: 'manage_expenses' as const, label: 'Adicionar Despesas', description: 'Permite adicionar novas despesas no mês selecionado.' },
               { key: 'edit_expenses' as const, label: 'Editar Despesas', description: 'Permite editar despesas já lançadas.' },
               { key: 'delete_expenses' as const, label: 'Excluir Despesas', description: 'Permite excluir despesas registradas.' },
@@ -1765,7 +1922,7 @@ export default function Configuracoes({
                         console.error('Erro ao salvar permissões no banco:', err);
                       }
                     }}
-                    style={{ width: '16px', height: '16px', accentColor: '#6366f1', cursor: 'pointer', marginTop: '2px' }}
+                    style={{ width: '16px', height: '16px', minWidth: '16px', flexShrink: 0, accentColor: '#6366f1', cursor: 'pointer', marginTop: '2px' }}
                   />
                   <div style={{ display: 'flex', flexDirection: 'column' }}>
                     <span style={{ fontSize: '0.85rem', fontWeight: 600, color: isChecked ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{item.label}</span>
@@ -1935,6 +2092,8 @@ export default function Configuracoes({
                     { key: 'manage_finance', label: 'Gerenciar Financeiro', description: 'Permite cadastrar gastos, realizar lançamentos e operar o financeiro.' },
                     { key: 'adjust_balance', label: 'Ajustar Saldo Acumulado', description: 'Permite adicionar valores ou corrigir o saldo acumulado do caixa na área Financeira.' },
                     { key: 'manage_monthly_payments', label: 'Gerenciar Mensalidades', description: 'Permite registrar ou alterar pagamentos de mensalistas.' },
+                    { key: 'manage_player_exemption', label: 'Gerenciar isenção de mensalidade (marcar atleta isento e ver aba Isentos)' },
+                    { key: 'copy_whatsapp_summary', label: 'Copiar resumo financeiro para WhatsApp' },
                     { key: 'manage_expenses', label: 'Adicionar Despesas', description: 'Permite adicionar novas despesas no mês selecionado.' },
                     { key: 'edit_expenses', label: 'Editar Despesas', description: 'Permite editar despesas já lançadas.' },
                     { key: 'delete_expenses', label: 'Excluir Despesas', description: 'Permite excluir despesas registradas.' },
@@ -2002,7 +2161,7 @@ export default function Configuracoes({
                                     console.error('Erro ao salvar permissões de tesoureiro no banco:', err);
                                   }
                                 }}
-                                style={{ width: '16px', height: '16px', accentColor: '#fbbf24', cursor: 'pointer', marginTop: '2px' }}
+                                style={{ width: '16px', height: '16px', minWidth: '16px', flexShrink: 0, accentColor: '#fbbf24', cursor: 'pointer', marginTop: '2px' }}
                               />
                               <div style={{ display: 'flex', flexDirection: 'column' }}>
                                 <span style={{ fontSize: '0.84rem', fontWeight: 600, color: isChecked ? '#fff' : 'var(--text-secondary)' }}>{item.label}</span>
@@ -2758,6 +2917,8 @@ export default function Configuracoes({
                 { key: 'manage_finance' as const, label: 'Gerenciar Financeiro', desc: 'Permite cadastrar gastos, realizar lançamentos e operar o financeiro.' },
                 { key: 'adjust_balance' as const, label: 'Ajustar Saldo Acumulado', desc: 'Permite adicionar valores ou corrigir o saldo acumulado do caixa na área Financeira.' },
                 { key: 'manage_monthly_payments' as const, label: 'Gerenciar Mensalidades', desc: 'Permite registrar ou alterar pagamentos de mensalistas.' },
+                { key: 'manage_player_exemption' as const, label: 'Gerenciar isenção de mensalidade (marcar atleta isento e ver aba Isentos)', desc: 'Permite marcar mensalistas como isentos e acessar a aba Isentos.' },
+                { key: 'copy_whatsapp_summary' as const, label: 'Copiar resumo financeiro para WhatsApp', desc: 'Permite usar o botão Copiar Resumo WhatsApp na tela Financeiro.' },
                 { key: 'manage_expenses' as const, label: 'Adicionar Despesas', desc: 'Permite adicionar novas despesas no mês selecionado.' },
                 { key: 'edit_expenses' as const, label: 'Editar Despesas', desc: 'Permite editar despesas já lançadas.' },
                 { key: 'delete_expenses' as const, label: 'Excluir Despesas', desc: 'Permite excluir despesas registradas.' },

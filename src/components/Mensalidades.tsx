@@ -14,6 +14,7 @@ interface Player {
   name: string;
   photo_url: string | null;
   category: string;
+  is_exempt?: boolean;
 }
 
 interface MonthlyPayment {
@@ -38,6 +39,8 @@ export default function Mensalidades({ userRole: _userRole, can: _can }: { userR
     (_userRole === 'assistant' && (_can('manage_finance') || _can('manage_monthly_payments'))) ||
     (_userRole === 'treasurer' && (_can('manage_finance') || _can('manage_monthly_payments')));
 
+  const canManageExemption = _userRole === 'admin' || _can('manage_player_exemption');
+
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [showMonthSelect, setShowMonthSelect] = useState(false);
   const [showYearSelect, setShowYearSelect] = useState(false);
@@ -48,7 +51,7 @@ export default function Mensalidades({ userRole: _userRole, can: _can }: { userR
   const [defaultMonthlyFee, setDefaultMonthlyFee] = useState<number>(60);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'pending'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'pending' | 'exempt'>('all');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const [globalLoaded, setGlobalLoaded] = useState(false);
@@ -237,6 +240,15 @@ export default function Mensalidades({ userRole: _userRole, can: _can }: { userR
   const displayedPlayers = getDisplayedPlayers();
 
   const mensalistasWithStatus = displayedPlayers.map(player => {
+    if (player.is_exempt) {
+      return {
+        ...player,
+        payment_status: 'exempt' as const,
+        payment_amount: 0,
+        paid_at: null
+      };
+    }
+
     let status: 'paid' | 'pending' = 'pending';
     let amount = defaultMonthlyFee;
 
@@ -248,24 +260,28 @@ export default function Mensalidades({ userRole: _userRole, can: _can }: { userR
 
     return {
       ...player,
-      payment_status: status,
+      payment_status: status as 'paid' | 'pending' | 'exempt',
       payment_amount: amount,
       paid_at: record?.paid_at
     };
   });
 
+  const exemptMensalistas = mensalistasWithStatus.filter(m => m.payment_status === 'exempt');
+  const billableMensalistas = mensalistasWithStatus.filter(m => m.payment_status !== 'exempt');
   const totalMensalistasCount = mensalistasWithStatus.length;
-  const paidMensalistas = mensalistasWithStatus.filter(m => m.payment_status === 'paid');
-  const pendingMensalistas = mensalistasWithStatus.filter(m => m.payment_status === 'pending');
+  const paidMensalistas = billableMensalistas.filter(m => m.payment_status === 'paid');
+  const pendingMensalistas = billableMensalistas.filter(m => m.payment_status === 'pending');
 
   const recebidosVal = paidMensalistas.reduce((sum, m) => sum + m.payment_amount, 0);
-  const previstosVal = totalMensalistasCount * defaultMonthlyFee;
-  const pendentesVal = previstosVal - recebidosVal;
+  const previstosVal = billableMensalistas.length * defaultMonthlyFee;
+  const pendentesVal = Math.max(0, previstosVal - recebidosVal);
+
+  const effectiveFilter = (!canManageExemption && statusFilter === 'exempt') ? 'all' : statusFilter;
 
   const filteredMensalistas = mensalistasWithStatus.filter(m => {
     const matchesSearch = (m.name || '').toLowerCase().includes(searchQuery.toLowerCase());
-    if (statusFilter === 'all') return matchesSearch;
-    return matchesSearch && m.payment_status === statusFilter;
+    if (effectiveFilter === 'all') return matchesSearch;
+    return matchesSearch && m.payment_status === effectiveFilter;
   });
 
   if (loading) {
@@ -447,10 +463,13 @@ export default function Mensalidades({ userRole: _userRole, can: _can }: { userR
           />
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', padding: '4px 0' }}>
-          <button onClick={() => setStatusFilter('all')} style={{ padding: '12px 10px', backgroundColor: statusFilter === 'all' ? 'rgba(56, 189, 248, 0.15)' : 'rgba(255,255,255,0.01)', border: '1px solid', borderColor: statusFilter === 'all' ? '#38bdf8' : 'rgba(255,255,255,0.08)', borderRadius: '10px', color: statusFilter === 'all' ? '#38bdf8' : 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s' }}>Todos {totalMensalistasCount}</button>
-          <button onClick={() => setStatusFilter('paid')} style={{ padding: '12px 10px', backgroundColor: statusFilter === 'paid' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(255,255,255,0.01)', border: '1px solid', borderColor: statusFilter === 'paid' ? '#22c55e' : 'rgba(255,255,255,0.08)', borderRadius: '10px', color: statusFilter === 'paid' ? '#22c55e' : 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s' }}>Pagos {paidMensalistas.length}</button>
-          <button onClick={() => setStatusFilter('pending')} style={{ padding: '12px 10px', backgroundColor: statusFilter === 'pending' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255,255,255,0.01)', border: '1px solid', borderColor: statusFilter === 'pending' ? '#ef4444' : 'rgba(255,255,255,0.08)', borderRadius: '10px', color: statusFilter === 'pending' ? '#ef4444' : 'var(--text-secondary)', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s' }}>Pendentes {pendingMensalistas.length}</button>
+        <div style={{ display: 'grid', gridTemplateColumns: canManageExemption ? 'repeat(4, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))', gap: '6px', padding: '4px 0' }}>
+          <button onClick={() => setStatusFilter('all')} style={{ padding: '10px 6px', backgroundColor: effectiveFilter === 'all' ? 'rgba(56, 189, 248, 0.15)' : 'rgba(255,255,255,0.01)', border: '1px solid', borderColor: effectiveFilter === 'all' ? '#38bdf8' : 'rgba(255,255,255,0.08)', borderRadius: '10px', color: effectiveFilter === 'all' ? '#38bdf8' : 'var(--text-secondary)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s', whiteSpace: 'nowrap' }}>Todos {totalMensalistasCount}</button>
+          <button onClick={() => setStatusFilter('paid')} style={{ padding: '10px 6px', backgroundColor: effectiveFilter === 'paid' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(255,255,255,0.01)', border: '1px solid', borderColor: effectiveFilter === 'paid' ? '#22c55e' : 'rgba(255,255,255,0.08)', borderRadius: '10px', color: effectiveFilter === 'paid' ? '#22c55e' : 'var(--text-secondary)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s', whiteSpace: 'nowrap' }}>Pagos {paidMensalistas.length}</button>
+          <button onClick={() => setStatusFilter('pending')} style={{ padding: '10px 6px', backgroundColor: effectiveFilter === 'pending' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255,255,255,0.01)', border: '1px solid', borderColor: effectiveFilter === 'pending' ? '#ef4444' : 'rgba(255,255,255,0.08)', borderRadius: '10px', color: effectiveFilter === 'pending' ? '#ef4444' : 'var(--text-secondary)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s', whiteSpace: 'nowrap' }}>Pendentes {pendingMensalistas.length}</button>
+          {canManageExemption && (
+            <button data-testid="filter-isentos" onClick={() => setStatusFilter('exempt')} style={{ padding: '10px 6px', backgroundColor: effectiveFilter === 'exempt' ? 'rgba(255, 215, 0, 0.15)' : 'rgba(255,255,255,0.01)', border: '1px solid', borderColor: effectiveFilter === 'exempt' ? '#FFD700' : 'rgba(255,255,255,0.08)', borderRadius: '10px', color: effectiveFilter === 'exempt' ? '#FFD700' : 'var(--text-secondary)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s', whiteSpace: 'nowrap' }}>Isentos {exemptMensalistas.length}</button>
+          )}
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
@@ -485,43 +504,76 @@ export default function Mensalidades({ userRole: _userRole, can: _can }: { userR
                   <div style={{ display: 'flex', flexDirection: 'column' }}>
                     <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)' }}>{player.name}</span>
                     <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                      R$ {player.payment_amount.toFixed(2)}
-                      {player.paid_at && ` • Pago em ${new Date(player.paid_at).toLocaleDateString('pt-BR')}`}
+                      {player.payment_status === 'exempt' ? (
+                        'R$ 0.00'
+                      ) : (
+                        <>
+                          R$ {player.payment_amount.toFixed(2)}
+                          {player.paid_at && ` • Pago em ${new Date(player.paid_at).toLocaleDateString('pt-BR')}`}
+                        </>
+                      )}
                     </span>
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{
-                    fontSize: '0.72rem',
-                    fontWeight: 800,
-                    padding: '5px 9px',
-                    borderRadius: '6px',
-                    backgroundColor: player.payment_status === 'paid' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                    color: player.payment_status === 'paid' ? '#22c55e' : '#ef4444',
-                    border: '1.5px solid',
-                    borderColor: player.payment_status === 'paid' ? 'rgba(34, 197, 94, 0.3)' : 'rgba(239, 68, 68, 0.3)'
-                  }}>
-                    {player.payment_status === 'paid' ? 'PAGO' : 'PENDENTE'}
-                  </span>
-
-                  {canManageMonthlyPayments && (
-                    <button
-                      onClick={() => handleTogglePayment(player.id, player.payment_status)}
-                      style={{
+                  {player.payment_status === 'exempt' ? (
+                    <>
+                      <span style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        padding: '5px 9px',
+                        borderRadius: '6px',
+                        backgroundColor: 'rgba(255, 215, 0, 0.15)',
+                        color: '#FFD700',
+                        border: '1.5px solid rgba(255, 215, 0, 0.4)'
+                      }}>
+                        ISENTO
+                      </span>
+                      <span style={{
                         padding: '8px 14px',
-                        borderRadius: '8px',
-                        backgroundColor: player.payment_status === 'paid' ? 'rgba(255,255,255,0.03)' : '#22c55e',
-                        border: player.payment_status === 'paid' ? '1px solid rgba(255,255,255,0.08)' : 'none',
-                        color: player.payment_status === 'paid' ? 'var(--text-primary)' : '#ffffff',
+                        color: '#94a3b8',
                         fontSize: '0.75rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        transition: 'var(--transition)'
-                      }}
-                    >
-                      {player.payment_status === 'paid' ? 'Marcar Pendente' : 'Marcar Pago'}
-                    </button>
+                        fontWeight: 600,
+                        userSelect: 'none'
+                      }}>
+                        Isento
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        padding: '5px 9px',
+                        borderRadius: '6px',
+                        backgroundColor: player.payment_status === 'paid' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                        color: player.payment_status === 'paid' ? '#22c55e' : '#ef4444',
+                        border: '1.5px solid',
+                        borderColor: player.payment_status === 'paid' ? 'rgba(34, 197, 94, 0.3)' : 'rgba(239, 68, 68, 0.3)'
+                      }}>
+                        {player.payment_status === 'paid' ? 'PAGO' : 'PENDENTE'}
+                      </span>
+
+                      {canManageMonthlyPayments && (
+                        <button
+                          onClick={() => handleTogglePayment(player.id, player.payment_status as 'paid' | 'pending')}
+                          style={{
+                            padding: '8px 14px',
+                            borderRadius: '8px',
+                            backgroundColor: player.payment_status === 'paid' ? 'rgba(255,255,255,0.03)' : '#22c55e',
+                            border: player.payment_status === 'paid' ? '1px solid rgba(255,255,255,0.08)' : 'none',
+                            color: player.payment_status === 'paid' ? 'var(--text-primary)' : '#ffffff',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            transition: 'var(--transition)'
+                          }}
+                        >
+                          {player.payment_status === 'paid' ? 'Marcar Pendente' : 'Marcar Pago'}
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               </div>

@@ -370,7 +370,9 @@ export default function Ranking({
           {player.photo_url ? (
             <img 
               src={player.photo_url} 
-              alt={player.name} 
+              alt={player.name}
+              loading="lazy"
+              decoding="async"
               style={{ 
                 width: size, height: size, borderRadius: '50%', objectFit: 'cover',
                 border: `3px solid ${ringColor}`,
@@ -914,7 +916,7 @@ export default function Ranking({
               {/* Profile Info */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
                 {selectedPlayer.photo_url ? (
-                  <img src={selectedPlayer.photo_url} alt={selectedPlayer.name} style={{ width: 80, height: 80, borderRadius: '50%', objectFit: 'cover', border: '3px solid #666' }} />
+                  <img src={selectedPlayer.photo_url} alt={selectedPlayer.name} loading="lazy" decoding="async" style={{ width: 80, height: 80, borderRadius: '50%', objectFit: 'cover', border: '3px solid #666' }} />
                 ) : (
                   <div style={{ width: 80, height: 80, borderRadius: '50%', backgroundColor: '#222', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '3px solid #666' }}>
                     <User size={40} style={{ color: '#666' }} />

@@ -101,7 +101,7 @@ describe('Configuracoes Component', () => {
     const usersCard = screen.getByText(/Usuários e Acesso/i);
     usersCard.click();
     await waitFor(() => {
-      expect(screen.getByText(/Visitante/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Visitante/i).length).toBeGreaterThan(0);
       expect(screen.getByText(/Acesso público/)).toBeInTheDocument();
     });
   });

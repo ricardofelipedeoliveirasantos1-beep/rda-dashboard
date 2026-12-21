@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   Plus, 
   Search, 
@@ -6,9 +6,6 @@ import {
   Trash2, 
   Edit, 
   User, 
-  Calendar, 
-  Award, 
-  FileText, 
   Power, 
   X, 
   Camera,
@@ -17,6 +14,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { getCachedData, invalidateCache, CACHE_TTL } from '../services/dataCache';
 import { calculateAge } from '../utils/playerUtils';
+import PlayerProfileModal from './PlayerProfileModal';
 
 // Definição da Interface do Jogador (Utilizando categorias Capitalizadas)
 interface Player {
@@ -29,6 +27,7 @@ interface Player {
   notes: string | null;
   photo_url: string | null;
   is_active: boolean;
+  is_exempt?: boolean;
   created_at?: string;
 }
 
@@ -44,6 +43,271 @@ const formatPlayerName = (nameStr: string): string => {
     })
     .join(' ');
 };
+
+interface PlayerCardItemProps {
+  player: Player;
+  isMenuOpen: boolean;
+  menuDirection: 'up' | 'down';
+  isUpdating: boolean;
+  isVisitor: boolean;
+  canDelete: boolean;
+  onToggleCategory: (player: Player) => void;
+  onToggleMenu: (playerId: string, openUpwards: boolean) => void;
+  onOpenProfile: (player: Player) => void;
+  onOpenEdit: (player: Player) => void;
+  onRequestDelete: (playerId: string) => void;
+}
+
+const PlayerCardItem = React.memo(function PlayerCardItem({
+  player,
+  isMenuOpen,
+  menuDirection,
+  isUpdating,
+  isVisitor,
+  canDelete,
+  onToggleCategory,
+  onToggleMenu,
+  onOpenProfile,
+  onOpenEdit,
+  onRequestDelete,
+}: PlayerCardItemProps) {
+  const age = calculateAge(player.birth_date);
+
+  return (
+    <div
+      className="dashboard-card"
+      style={{
+        position: 'relative',
+        zIndex: isMenuOpen ? 90 : 1
+      }}
+    >
+      {/* CONTEÚDO INTERNO DO CARD (com opacidade se o jogador estiver inativo) */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          width: '100%',
+          opacity: player.is_active ? 1 : 0.55
+        }}
+      >
+        {/* INFORMAÇÕES DO JOGADOR */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          {player.photo_url ? (
+            <img
+              src={player.photo_url}
+              alt={player.name}
+              loading="lazy"
+              decoding="async"
+              style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover', border: '1px solid #3f3f46' }}
+            />
+          ) : (
+            <div style={{ width: '48px', height: '48px', borderRadius: '50%', backgroundColor: '#262626', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #3f3f46' }}>
+              <User size={24} style={{ color: 'var(--text-muted)' }} />
+            </div>
+          )}
+
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <span style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>{player.name}</span>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+              {player.position} • {age !== null ? `${age} anos` : '—'}
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}>
+              <span style={{
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                color: player.category === 'Mensalista' ? 'var(--success)' : 'var(--danger)',
+                textTransform: 'uppercase'
+              }}>
+                {player.category}
+              </span>
+              {player.category === 'Mensalista' && player.is_exempt && (
+                <span
+                  data-testid={`player-exempt-badge-${player.id}`}
+                  style={{
+                    fontSize: '0.62rem',
+                    fontWeight: 800,
+                    letterSpacing: '0.04em',
+                    padding: '1px 6px',
+                    borderRadius: '5px',
+                    color: '#FFD700',
+                    backgroundColor: 'rgba(255, 215, 0, 0.14)',
+                    border: '1px solid rgba(255, 215, 0, 0.45)',
+                    lineHeight: 1.4
+                  }}
+                >
+                  ISENTO
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* BOTÕES DE STATUS E MENUS */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div
+            onClick={() => {
+              if (!isVisitor) onToggleCategory(player);
+            }}
+            aria-label={`Alterar ${player.name} para ${player.category === 'Mensalista' ? 'Diarista' : 'Mensalista'}`}
+            title={isVisitor ? 'Somente Leitura' : `Mudar para ${player.category === 'Mensalista' ? 'Diarista' : 'Mensalista'}`}
+            style={{
+              border: `2.5px solid ${player.category === 'Mensalista' ? '#22c55e' : '#ef4444'}`,
+              background: 'none',
+              cursor: isVisitor ? 'default' : (isUpdating ? 'not-allowed' : 'pointer'),
+              width: '42px',
+              height: '42px',
+              borderRadius: '50%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: player.category === 'Mensalista' ? '#22c55e' : '#ef4444',
+              filter: `drop-shadow(0 0 6px ${player.category === 'Mensalista' ? 'rgba(34,197,94,0.6)' : 'rgba(239,68,68,0.6)'})`,
+              opacity: isUpdating ? 0.6 : 1,
+              transition: 'var(--transition)',
+              padding: 0
+            }}
+          >
+            {isUpdating ? (
+              <Loader size={20} className="animate-spin" style={{ animation: 'spin 1s linear infinite' }} />
+            ) : (
+              <Power size={20} />
+            )}
+          </div>
+          {!isVisitor && (
+            <div className="menu-trigger">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const spaceBelow = window.innerHeight - rect.bottom;
+                  onToggleMenu(player.id, spaceBelow < 140);
+                }}
+                style={{
+                  border: 'none',
+                  background: 'none',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  padding: '6px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <MoreVertical size={20} />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* DROPDOWN MENU */}
+      {isMenuOpen && (
+        <div
+          className="dropdown-menu-container"
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position: 'absolute',
+            right: '16px',
+            top: menuDirection === 'down' ? '56px' : 'auto',
+            bottom: menuDirection === 'up' ? '56px' : 'auto',
+            backgroundColor: '#1e1e1e',
+            border: '1px solid #2d2d2d',
+            borderRadius: '12px',
+            boxShadow: '0 8px 30px rgba(0,0,0,0.7)',
+            zIndex: 9999,
+            display: 'flex',
+            flexDirection: 'column',
+            minWidth: '130px',
+            overflow: 'hidden',
+            padding: '4px 0'
+          }}
+        >
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenProfile(player);
+            }}
+            style={{
+              padding: '0 14px',
+              height: '40px',
+              border: 'none',
+              background: 'none',
+              color: '#ffffff',
+              textAlign: 'left',
+              fontSize: '0.85rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              width: '100%',
+              transition: 'background-color 0.2s'
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#2a2a2a'}
+            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+          >
+            <User size={16} />
+            <span>Ver Perfil</span>
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenEdit(player);
+            }}
+            style={{
+              padding: '0 14px',
+              height: '40px',
+              border: 'none',
+              background: 'none',
+              color: '#ffffff',
+              textAlign: 'left',
+              fontSize: '0.85rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              width: '100%',
+              transition: 'background-color 0.2s'
+            }}
+            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#2a2a2a'}
+            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+          >
+            <Edit size={16} />
+            <span>Editar</span>
+          </button>
+          {canDelete && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onRequestDelete(player.id);
+              }}
+              style={{
+                padding: '0 14px',
+                height: '40px',
+                border: 'none',
+                background: 'none',
+                color: 'var(--danger)',
+                textAlign: 'left',
+                fontSize: '0.85rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                width: '100%',
+                transition: 'background-color 0.2s'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#2a2a2a'}
+              onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+            >
+              <Trash2 size={16} style={{ color: 'var(--danger)' }} />
+              <span>Excluir</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+});
 
 export default function Players({ userRole: _userRole, can: _can }: { userRole: 'admin' | 'assistant' | 'visitor' | 'treasurer'; can: (action: any) => boolean }) {
   const [players, setPlayers] = useState<Player[]>([]);
@@ -63,6 +327,7 @@ export default function Players({ userRole: _userRole, can: _can }: { userRole: 
   const [calculatedAge, setCalculatedAge] = useState<number | null>(null);
   const [position, setPosition] = useState('');
   const [category, setCategory] = useState<'Mensalista' | 'Diarista'>('Mensalista');
+  const [isExempt, setIsExempt] = useState(false);
   const [fee, setFee] = useState('');
   const [notes, setNotes] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -134,7 +399,10 @@ export default function Players({ userRole: _userRole, can: _can }: { userRole: 
       setLoading(true);
       const error = null;
       const data = await getCachedData('players_all', async () => {
-        const { data } = await supabase.from('players').select('*').order('name', { ascending: true });
+        const { data } = await supabase
+          .from('players')
+          .select('id, name, birth_date, position, category, fee, notes, photo_url, is_active, is_exempt, created_at')
+          .order('name', { ascending: true });
         return data;
       }, CACHE_TTL.players);
       
@@ -340,6 +608,8 @@ export default function Players({ userRole: _userRole, can: _can }: { userRole: 
 
       const formattedName = formatPlayerName(name);
 
+      const canManageExemption = _userRole === 'admin' || _can('manage_player_exemption');
+
       const playerData = {
         name: formattedName,
         birth_date: birthDate && birthDate.trim() ? birthDate.trim() : null,
@@ -348,7 +618,8 @@ export default function Players({ userRole: _userRole, can: _can }: { userRole: 
         fee: Number(fee) || 0,
         notes: notes.trim() !== '' ? notes : null,
         photo_url: finalPhotoUrl,
-        is_active: editingPlayer ? editingPlayer.is_active : true
+        is_active: editingPlayer ? editingPlayer.is_active : true,
+        ...(canManageExemption ? { is_exempt: category === 'Mensalista' ? isExempt : false } : {})
       };
 
       console.log('Objeto de payload a ser enviado para a tabela players:', playerData);
@@ -522,6 +793,7 @@ export default function Players({ userRole: _userRole, can: _can }: { userRole: 
     setBirthDate('');
     setPosition('');
     setCategory('Mensalista');
+    setIsExempt(false);
     setFee('');
     setNotes('');
     setPhotoFile(null);
@@ -537,6 +809,7 @@ export default function Players({ userRole: _userRole, can: _can }: { userRole: 
     setBirthDate(player.birth_date || '');
     setPosition(player.position);
     setCategory(player.category);
+    setIsExempt(Boolean(player.is_exempt));
     setFee(player.fee.toString());
     setNotes(player.notes || '');
     setPhotoFile(null);
@@ -557,7 +830,17 @@ export default function Players({ userRole: _userRole, can: _can }: { userRole: 
     setActiveMenuId(null);
   };
 
-  const calculateAgeStatic = calculateAge;
+  const handleToggleMenu = useCallback((playerId: string, openUpwards: boolean) => {
+    setMenuDirection(openUpwards ? 'up' : 'down');
+    setActiveMenuId(prev => (prev === playerId ? null : playerId));
+  }, []);
+
+  const handleRequestDelete = useCallback((playerId: string) => {
+    setDeleteConfirmId(playerId);
+    setActiveMenuId(null);
+  }, []);
+
+  const canDeletePlayers = _userRole === 'admin' || _can('delete_players');
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--card-gap)' }}>
@@ -686,224 +969,20 @@ export default function Players({ userRole: _userRole, can: _can }: { userRole: 
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--card-gap)' }}>
           {filteredPlayers.map((player) => (
-            <div 
-              key={player.id} 
-              className="dashboard-card"
-              style={{
-                position: 'relative',
-                zIndex: activeMenuId === player.id ? 90 : 1
-              }}
-            >
-              {/* CONTEÚDO INTERNO DO CARD (com opacidade se o jogador estiver inativo) */}
-              <div 
-                style={{ 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  justifyContent: 'space-between', 
-                  width: '100%',
-                  opacity: player.is_active ? 1 : 0.55
-                }}
-              >
-                {/* INFORMAÇÕES DO JOGADOR */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                  {player.photo_url ? (
-                    <img 
-                      src={player.photo_url} 
-                      alt={player.name} 
-                      loading="lazy" 
-                      decoding="async"
-                      style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover', border: '1px solid #3f3f46' }}
-                    />
-                  ) : (
-                    <div style={{ width: '48px', height: '48px', borderRadius: '50%', backgroundColor: '#262626', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #3f3f46' }}>
-                      <User size={24} style={{ color: 'var(--text-muted)' }} />
-                    </div>
-                  )}
-
-                  <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    <span style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>{player.name}</span>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                      {player.position} • {calculateAgeStatic(player.birth_date) !== null ? `${calculateAgeStatic(player.birth_date)} anos` : '—'}
-                    </span>
-                    <span style={{ 
-                      fontSize: '0.7rem', 
-                      fontWeight: 700, 
-                      color: player.category === 'Mensalista' ? 'var(--success)' : 'var(--danger)',
-                      textTransform: 'uppercase',
-                      marginTop: '4px'
-                    }}>
-                      {player.category}
-                    </span>
-                  </div>
-                </div>
-
-                {/* BOTÕES DE STATUS E MENUS */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>                  {/* Botão Power circular e maior */}
-                  <div 
-                    onClick={() => {
-                      if (_userRole !== 'visitor') toggleCategoryStatus(player);
-                    }}
-                    aria-label={`Alterar ${player.name} para ${player.category === 'Mensalista' ? 'Diarista' : 'Mensalista'}`}
-                    title={_userRole === 'visitor' ? 'Somente Leitura' : `Mudar para ${player.category === 'Mensalista' ? 'Diarista' : 'Mensalista'}`}
-                    style={{
-                      border: `2.5px solid ${player.category === 'Mensalista' ? '#22c55e' : '#ef4444'}`,
-                      background: 'none',
-                      cursor: _userRole === 'visitor' ? 'default' : (updatingPlayerId === player.id ? 'not-allowed' : 'pointer'),
-                      width: '42px',
-                      height: '42px',
-                      borderRadius: '50%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: player.category === 'Mensalista' ? '#22c55e' : '#ef4444',
-                      filter: `drop-shadow(0 0 6px ${player.category === 'Mensalista' ? 'rgba(34,197,94,0.6)' : 'rgba(239,68,68,0.6)'})`,
-                      opacity: updatingPlayerId === player.id ? 0.6 : 1,
-                      transition: 'var(--transition)',
-                      padding: 0
-                    }}
-                  >
-                    {updatingPlayerId === player.id ? (
-                      <Loader size={20} className="animate-spin" style={{ animation: 'spin 1s linear infinite' }} />
-                    ) : (
-                      <Power size={20} />
-                    )}
-                  </div>
-                  {/* Menu de 3 Pontos (Apenas o botão gatilho) */}
-                  {_userRole !== 'visitor' && (
-                    <div className="menu-trigger">
-                      <button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const spaceBelow = window.innerHeight - rect.bottom;
-                          const openUpwards = spaceBelow < 140;
-                          setMenuDirection(openUpwards ? 'up' : 'down');
-                          setActiveMenuId(activeMenuId === player.id ? null : player.id);
-                        }}
-                        style={{
-                          border: 'none',
-                          background: 'none',
-                          color: 'var(--text-secondary)',
-                          cursor: 'pointer',
-                          padding: '6px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <MoreVertical size={20} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* DROPDOWN MENU (Fora da div com opacidade, garantindo opacidade 100% sólida e sobreposição) */}
-              {activeMenuId === player.id && (
-                <div 
-                  className="dropdown-menu-container"
-                  onClick={(e) => e.stopPropagation()}
-                  style={{
-                    position: 'absolute',
-                    right: '16px',
-                    top: menuDirection === 'down' ? '56px' : 'auto',
-                    bottom: menuDirection === 'up' ? '56px' : 'auto',
-                    backgroundColor: '#1e1e1e',
-                    border: '1px solid #2d2d2d',
-                    borderRadius: '12px',
-                    boxShadow: '0 8px 30px rgba(0,0,0,0.7)',
-                    zIndex: 9999,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    minWidth: '130px',
-                    overflow: 'hidden',
-                    padding: '4px 0'
-                  }}
-                >
-                  <button 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openProfileModal(player);
-                    }}
-                    style={{
-                      padding: '0 14px',
-                      height: '40px',
-                      border: 'none',
-                      background: 'none',
-                      color: '#ffffff',
-                      textAlign: 'left',
-                      fontSize: '0.85rem',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      width: '100%',
-                      transition: 'background-color 0.2s'
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#2a2a2a'}
-                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                  >
-                    <User size={16} />
-                    <span>Ver Perfil</span>
-                  </button>
-                  <button 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openEditPlayerModal(player);
-                    }}
-                    style={{
-                      padding: '0 14px',
-                      height: '40px',
-                      border: 'none',
-                      background: 'none',
-                      color: '#ffffff',
-                      textAlign: 'left',
-                      fontSize: '0.85rem',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      width: '100%',
-                      transition: 'background-color 0.2s'
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#2a2a2a'}
-                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                  >
-                    <Edit size={16} />
-                    <span>Editar</span>
-                  </button>
-                  {(_userRole === 'admin' || _can('delete_players')) && (
-                  <button 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDeleteConfirmId(player.id);
-                      setActiveMenuId(null);
-                    }}
-                    style={{
-                      padding: '0 14px',
-                      height: '40px',
-                      border: 'none',
-                      background: 'none',
-                      color: 'var(--danger)',
-                      textAlign: 'left',
-                      fontSize: '0.85rem',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      width: '100%',
-                      transition: 'background-color 0.2s'
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#2a2a2a'}
-                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                  >
-                    <Trash2 size={16} style={{ color: 'var(--danger)' }} />
-                    <span>Excluir</span>
-                  </button>
-                  )}
-                </div>
-              )}
-            </div>
+            <PlayerCardItem
+              key={player.id}
+              player={player}
+              isMenuOpen={activeMenuId === player.id}
+              menuDirection={menuDirection}
+              isUpdating={updatingPlayerId === player.id}
+              isVisitor={_userRole === 'visitor'}
+              canDelete={canDeletePlayers}
+              onToggleCategory={toggleCategoryStatus}
+              onToggleMenu={handleToggleMenu}
+              onOpenProfile={openProfileModal}
+              onOpenEdit={openEditPlayerModal}
+              onRequestDelete={handleRequestDelete}
+            />
           ))}
         </div>
       )}
@@ -1205,6 +1284,43 @@ export default function Players({ userRole: _userRole, can: _can }: { userRole: 
                 </div>
               </div>
 
+              {category === 'Mensalista' && (_userRole === 'admin' || _can('manage_player_exemption')) && (
+                <label
+                  htmlFor="player-is-exempt"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '10px',
+                    minHeight: '28px',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    backgroundColor: isExempt ? 'rgba(255, 215, 0, 0.08)' : 'rgba(255, 255, 255, 0.02)',
+                    border: isExempt ? '1px solid rgba(255, 215, 0, 0.4)' : '1px solid #262626',
+                    cursor: 'pointer',
+                    userSelect: 'none'
+                  }}
+                >
+                  <input
+                    id="player-is-exempt"
+                    type="checkbox"
+                    checked={isExempt}
+                    onChange={(e) => setIsExempt(e.target.checked)}
+                    style={{
+                      width: '16px',
+                      height: '16px',
+                      minWidth: '16px',
+                      flexShrink: 0,
+                      marginTop: '2px',
+                      accentColor: '#FFD700',
+                      cursor: 'pointer'
+                    }}
+                  />
+                  <span style={{ fontSize: '0.82rem', fontWeight: 600, color: isExempt ? '#FFD700' : 'var(--text-primary)', lineHeight: 1.35 }}>
+                    Isento de Mensalidade (não soma no financeiro)
+                  </span>
+                </label>
+              )}
+
               <div>
                 <label htmlFor="player-fee" style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '4px', fontWeight: 600 }}>
                   Valor da {category === 'Mensalista' ? 'Mensalidade' : 'Diária'} (R$) *
@@ -1280,123 +1396,14 @@ export default function Players({ userRole: _userRole, can: _can }: { userRole: 
         </div>
       )}
 
-      {/* MODAL: VISUALIZAR PERFIL DO ATLETA */}
+      {/* MODAL: VISUALIZAR PERFIL DO ATLETA (FICHA COMPLETA) */}
       {isProfileOpen && selectedPlayer && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.85)',
-          backdropFilter: 'blur(8px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 900,
-          padding: '16px'
-        }}>
-          <div style={{
-            backgroundColor: '#171717',
-            border: '1px solid #262626',
-            borderRadius: '18px',
-            padding: '24px',
-            maxWidth: '380px',
-            width: '100%',
-            boxShadow: 'var(--shadow-md)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '18px',
-            alignItems: 'center',
-            position: 'relative'
-          }}>
-            <button 
-              onClick={() => setIsProfileOpen(false)}
-              style={{ position: 'absolute', right: '16px', top: '16px', border: 'none', background: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}
-            >
-              <X size={20} />
-            </button>
-
-            {selectedPlayer.photo_url ? (
-              <img 
-                src={selectedPlayer.photo_url} 
-                alt={selectedPlayer.name} 
-                style={{ width: '96px', height: '96px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--primary)', marginBottom: '4px' }}
-              />
-            ) : (
-              <div style={{ width: '96px', height: '96px', borderRadius: '50%', backgroundColor: '#262626', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px dashed #3f3f46', marginBottom: '4px' }}>
-                <User size={48} style={{ color: 'var(--text-muted)' }} />
-              </div>
-            )}
-
-            <div style={{ textAlign: 'center' }}>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>{selectedPlayer.name}</h3>
-              <span style={{ 
-                display: 'inline-block',
-                marginTop: '6px',
-                fontSize: '0.7rem', 
-                fontWeight: 700, 
-                color: selectedPlayer.category === 'Mensalista' ? 'var(--success)' : 'var(--danger)',
-                backgroundColor: selectedPlayer.category === 'Mensalista' ? 'rgba(34,197,94,0.08)' : 'rgba(239,68,68,0.08)',
-                padding: '3px 8px',
-                borderRadius: '8px',
-                textTransform: 'uppercase',
-                border: `1px solid ${selectedPlayer.category === 'Mensalista' ? 'rgba(34,197,94,0.2)' : 'rgba(239,68,68,0.2)'}`
-              }}>
-                {selectedPlayer.category}
-              </span>
-            </div>
-
-            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '12px', borderTop: '1px solid #262626', paddingTop: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Award size={18} style={{ color: 'var(--primary)' }} />
-                <div style={{ fontSize: '0.85rem' }}>
-                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>Posição</div>
-                  <div style={{ fontWeight: 600 }}>{selectedPlayer.position}</div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Calendar size={18} style={{ color: 'var(--primary)' }} />
-                <div style={{ fontSize: '0.85rem' }}>
-                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>Idade / Nascimento</div>
-                  <div style={{ fontWeight: 600 }}>
-                    {calculateAgeStatic(selectedPlayer.birth_date) !== null && selectedPlayer.birth_date
-                      ? `${calculateAgeStatic(selectedPlayer.birth_date)} anos (${new Date(selectedPlayer.birth_date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })})`
-                      : '—'}
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <FileText size={18} style={{ color: 'var(--primary)' }} />
-                <div style={{ fontSize: '0.85rem' }}>
-                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>Valor Cobrado</div>
-                  <div style={{ fontWeight: 600 }}>
-                    {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(selectedPlayer.fee)}
-                  </div>
-                </div>
-              </div>
-
-              {selectedPlayer.notes && (
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-                  <FileText size={18} style={{ color: 'var(--primary)', flexShrink: 0, marginTop: '2px' }} />
-                  <div style={{ fontSize: '0.85rem' }}>
-                    <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>Observações</div>
-                    <div style={{ color: 'var(--text-secondary)', fontStyle: 'italic', marginTop: '2px' }}>{selectedPlayer.notes}</div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <button 
-              onClick={() => setIsProfileOpen(false)}
-              style={{ width: '100%', padding: '12px', backgroundColor: '#262626', border: '1px solid #3f3f46', color: '#ffffff', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, marginTop: '8px' }}
-            >
-              Fechar Perfil
-            </button>
-          </div>
-        </div>
+        <PlayerProfileModal
+          player={selectedPlayer}
+          userRole={_userRole}
+          can={_can}
+          onClose={() => setIsProfileOpen(false)}
+        />
       )}
 
       {toastMessage && (

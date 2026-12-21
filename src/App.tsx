@@ -1,13 +1,25 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
-const Players = lazy(() => import('./components/Players'));
-const Partidas = lazy(() => import('./components/Partidas'));
-const Configuracoes = lazy(() => import('./components/Configuracoes'));
-const Financeiro = lazy(() => import('./components/Financeiro'));
-const Avisos = lazy(() => import('./components/Avisos'));
-const Ranking = lazy(() => import('./components/Ranking'));
-const Relatorios = lazy(() => import('./components/Relatorios'));
-const Mensalidades = lazy(() => import('./components/Mensalidades'));
-const HistoricoTemporadas = lazy(() => import('./components/HistoricoTemporadas'));
+const loadPlayers = () => import('./components/Players');
+const loadPartidas = () => import('./components/Partidas');
+const loadTabela = () => import('./components/Tabela');
+const loadConfiguracoes = () => import('./components/Configuracoes');
+const loadFinanceiro = () => import('./components/Financeiro');
+const loadAvisos = () => import('./components/Avisos');
+const loadRanking = () => import('./components/Ranking');
+const loadRelatorios = () => import('./components/Relatorios');
+const loadMensalidades = () => import('./components/Mensalidades');
+const loadHistoricoTemporadas = () => import('./components/HistoricoTemporadas');
+
+const Players = lazy(loadPlayers);
+const Partidas = lazy(loadPartidas);
+const Tabela = lazy(loadTabela);
+const Configuracoes = lazy(loadConfiguracoes);
+const Financeiro = lazy(loadFinanceiro);
+const Avisos = lazy(loadAvisos);
+const Ranking = lazy(loadRanking);
+const Relatorios = lazy(loadRelatorios);
+const Mensalidades = lazy(loadMensalidades);
+const HistoricoTemporadas = lazy(loadHistoricoTemporadas);
 import { supabase } from './lib/supabase';
 import { getCachedData, clearCache, CACHE_TTL } from './services/dataCache';
 import {
@@ -47,7 +59,9 @@ import {
   CircleCheck,
   CircleAlert,
   Frown,
-  BarChart2
+  BarChart2,
+  Wrench,
+  RefreshCw
 } from 'lucide-react';
 
 export const KNOWN_TEST_ADJUSTMENT_IDS = new Set([
@@ -106,6 +120,8 @@ export interface AssistantPermissions {
   finalize_season?: boolean;
   edit_season?: boolean;
   reopen_season?: boolean;
+  manage_player_exemption?: boolean;
+  copy_whatsapp_summary?: boolean;
 }
 
 export interface TreasurerPermissions {
@@ -129,10 +145,18 @@ export interface TreasurerPermissions {
   finalize_season?: boolean;
   edit_season?: boolean;
   reopen_season?: boolean;
+  manage_player_exemption?: boolean;
+  copy_whatsapp_summary?: boolean;
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'inicio' | 'jogadores' | 'ranking' | 'partidas' | 'historico' | 'mensalidades' | 'financeiro' | 'relatorios' | 'avisos' | 'configuracoes'>('inicio');
+  const [activeTab, setActiveTab] = useState<'inicio' | 'jogadores' | 'ranking' | 'partidas' | 'tabela' | 'historico' | 'mensalidades' | 'financeiro' | 'relatorios' | 'avisos' | 'configuracoes'>(() => {
+    if (typeof window !== 'undefined') {
+      const path = window.location.pathname.toLowerCase();
+      if (path === '/tabela' || path === '/table') return 'tabela';
+    }
+    return 'inicio';
+  });
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [dashboardNotices, setDashboardNotices] = useState<Notice[]>([]);
 
@@ -152,6 +176,15 @@ export default function App() {
 
   // LOGO & USER PROFILE / PERMISSIONS
   const [appLogoUrl, setAppLogoUrl] = useState<string | null>(null);
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [maintenanceMessage, setMaintenanceMessage] = useState('');
+  const [checkingMaintenance, setCheckingMaintenance] = useState(false);
+  const [showAdminLoginBypass, setShowAdminLoginBypass] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return window.location.pathname.toLowerCase() === '/login';
+    }
+    return false;
+  });
   const [currentUserRole, setCurrentUserRole] = useState<'admin' | 'assistant' | 'visitor' | 'treasurer' | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -191,6 +224,8 @@ export default function App() {
       finalize_season: false,
       edit_season: false,
       reopen_season: false,
+      manage_player_exemption: false,
+      copy_whatsapp_summary: false,
     };
   });
 
@@ -220,6 +255,8 @@ export default function App() {
       finalize_season: false,
       edit_season: false,
       reopen_season: false,
+      manage_player_exemption: false,
+      copy_whatsapp_summary: false,
     };
   });
 
@@ -327,6 +364,8 @@ export default function App() {
           finalize_season: perms.finalize_season ?? false,
           edit_season: perms.edit_season ?? false,
           reopen_season: perms.reopen_season ?? false,
+          manage_player_exemption: perms.manage_player_exemption ?? false,
+          copy_whatsapp_summary: perms.copy_whatsapp_summary ?? false,
         });
       }
     } else if (role === 'treasurer') {
@@ -357,6 +396,8 @@ export default function App() {
           finalize_season: perms.finalize_season ?? false,
           edit_season: perms.edit_season ?? false,
           reopen_season: perms.reopen_season ?? false,
+          manage_player_exemption: perms.manage_player_exemption ?? false,
+          copy_whatsapp_summary: perms.copy_whatsapp_summary ?? false,
         });
       }
     }
@@ -425,24 +466,65 @@ export default function App() {
     return () => { active = false; subscription.unsubscribe(); };
   }, []);
 
-  // Fetch App Logo & Global settings
-  useEffect(() => {
-    async function fetchLogo() {
-      try {
-        const { data } = await supabase
+  // Fetch App Logo & Global settings (including maintenance mode)
+  const fetchGlobalSettings = async (showSpinner = false) => {
+    if (showSpinner) setCheckingMaintenance(true);
+    try {
+      const { data, error } = await supabase
+        .from('settings')
+        .select('app_logo_url, modo_manutencao, mensagem_manutencao')
+        .eq('id', 'default')
+        .single();
+      if (!error && data) {
+        if (data.app_logo_url) {
+          setAppLogoUrl(data.app_logo_url);
+        }
+        setMaintenanceMode(Boolean(data.modo_manutencao));
+        setMaintenanceMessage(typeof data.mensagem_manutencao === 'string' ? data.mensagem_manutencao : '');
+      } else if (error) {
+        const { data: fallbackData } = await supabase
           .from('settings')
           .select('app_logo_url')
           .eq('id', 'default')
           .single();
-        if (data?.app_logo_url) {
-          setAppLogoUrl(data.app_logo_url);
+        if (fallbackData?.app_logo_url) {
+          setAppLogoUrl(fallbackData.app_logo_url);
         }
-      } catch (e) {
-        console.error("Error loading logo:", e);
       }
+    } catch (e) {
+      console.error("Error loading global settings:", e);
+    } finally {
+      if (showSpinner) setCheckingMaintenance(false);
     }
-    fetchLogo();
+  };
+
+  useEffect(() => {
+    fetchGlobalSettings(false);
   }, []);
+
+  // Pré-carregamento inteligente (prefetch) das abas principais do menu inferior em tempo ocioso
+  useEffect(() => {
+    if (!currentUserId) return;
+
+    const prefetchPrimaryTabs = () => {
+      loadPlayers().catch(() => {});
+      loadPartidas().catch(() => {});
+      loadTabela().catch(() => {});
+      loadRanking().catch(() => {});
+      loadConfiguracoes().catch(() => {});
+    };
+
+    const win = typeof window !== 'undefined' ? (window as any) : null;
+    if (win && typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(prefetchPrimaryTabs, { timeout: 2500 });
+      return () => {
+        if (typeof win.cancelIdleCallback === 'function') win.cancelIdleCallback(idleId);
+      };
+    }
+
+    const timerId = setTimeout(prefetchPrimaryTabs, 1200);
+    return () => clearTimeout(timerId);
+  }, [currentUserId]);
 
   // DASHBOARD DYNAMIC DATA
   const [loadingDashboard, setLoadingDashboard] = useState(true);
@@ -585,28 +667,86 @@ export default function App() {
       const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 //       const currentMonthIndex = now.getMonth() + 1; // 1-12
 
-      // 1. Fetch Settings
-      const settingsData = await getCachedData('settings', async () => {
-        const { data } = await supabase.from('settings').select('*').eq('id', 'default').single();
-        return data;
-      }, CACHE_TTL.settings);
-      const settings = settingsData || {};
+      // Busca paralela de todas as fontes independentes do Dashboard (Promise.all)
+      const [
+        settingsData,
+        noticesData,
+        playersData,
+        matchesData,
+        paymentsData,
+        expensesData,
+        adjustmentsData
+      ] = await Promise.all([
+        getCachedData('settings', async () => {
+          const { data } = await supabase
+            .from('settings')
+            .select('id, default_match_day, default_match_time, default_location, monthly_fee, daily_fee, app_logo_url')
+            .eq('id', 'default')
+            .single();
+          return data;
+        }, CACHE_TTL.settings),
+        getCachedData('notices', async () => {
+          const { data } = await supabase
+            .from('notices')
+            .select('id, title, message, importance, duration_value, duration_unit, expires_at, status, created_at')
+            .eq('status', 'active')
+            .gt('expires_at', now.toISOString());
+          return data;
+        }, CACHE_TTL.notices),
+        getCachedData('players', async () => {
+          const { data } = await supabase
+            .from('players')
+            .select('id, name, birth_date, position, category, fee, photo_url, is_active, is_exempt')
+            .eq('is_active', true);
+          return data;
+        }, CACHE_TTL.players),
+        getCachedData('matches_with_stats', async () => {
+          const { data } = await supabase
+            .from('matches')
+            .select(`
+              *,
+              match_players (
+                *,
+                player:players (id, name, photo_url, category, position)
+              ),
+              match_player_stats (*)
+            `)
+            .order('match_date', { ascending: false });
+          return data;
+        }, CACHE_TTL.matches),
+        getCachedData('monthly_payments', async () => {
+          const { data } = await supabase
+            .from('monthly_payments')
+            .select('id, player_id, payment_month, amount, status');
+          return data || [];
+        }, CACHE_TTL.monthly_payments),
+        getCachedData('expenses', async () => {
+          const { data } = await supabase
+            .from('expenses')
+            .select('id, amount, expense_date');
+          return data;
+        }, CACHE_TTL.expenses),
+        getCachedData('balance_adjustments', async () => {
+          try {
+            const { data, error } = await supabase
+              .from('balance_adjustments')
+              .select('id, amount, description, scope, type, adjustment_date');
+            if (!error && data && data.length > 0) return data;
+            const local = typeof window !== 'undefined' ? localStorage.getItem('rda_local_adjustments') : null;
+            return local ? JSON.parse(local) : (data || []);
+          } catch {
+            const local = typeof window !== 'undefined' ? localStorage.getItem('rda_local_adjustments') : null;
+            return local ? JSON.parse(local) : [];
+          }
+        }, CACHE_TTL.balance_adjustments),
+      ]);
+
+      const settings: any = settingsData || {};
       const defDay = settings.default_match_day || 'Sexta-feira';
       const defTime = settings.default_match_time || '20:00';
       const defLocation = settings.default_location || 'Arena Ouro Preto';
 
-      // 2. Fetch Notices
-      const noticesData = await getCachedData('notices', async () => {
-        const { data } = await supabase.from('notices').select('*').eq('status', 'active').gt('expires_at', now.toISOString());
-        return data;
-      }, CACHE_TTL.notices);
       if (noticesData) setDashboardNotices(noticesData);
-
-      // 3. Fetch Players (For count and birthdays)
-      const playersData = await getCachedData('players', async () => {
-        const { data } = await supabase.from('players').select('*').eq('is_active', true);
-        return data;
-      }, CACHE_TTL.players);
 
       const activePlayers = playersData || [];
       setTotalPlayers(activePlayers.length);
@@ -633,22 +773,6 @@ export default function App() {
         };
       }).sort((a: any, b: any) => a.nextBday.getTime() - b.nextBday.getTime()).slice(0, 3);
       setBirthdays(bdays);
-
-      // 4. Fetch Matches & Stats
-      const matchesData = await getCachedData('matches_with_stats', async () => {
-        const { data } = await supabase
-          .from('matches')
-          .select(`
-            *,
-            match_players (
-              *,
-              player:players (id, name, photo_url, category, position)
-            ),
-            match_player_stats (*)
-          `)
-          .order('match_date', { ascending: false });
-        return data;
-      }, CACHE_TTL.matches);
 
       const matches = matchesData || [];
       const allFinishedMatches = matches.filter(m => m.status === 'finished');
@@ -826,18 +950,7 @@ export default function App() {
       setTopPoints(pointsList);
       setTopRalabosta(ralaList);
 
-      // 5. Fetch Monthly Payments
-      const paymentsData = await getCachedData('monthly_payments', async () => {
-        const { data } = await supabase.from('monthly_payments').select('id, player_id, payment_month, amount, status');
-        return data || [];
-      }, CACHE_TTL.monthly_payments);
       const payments = paymentsData || [];
-
-      // 6. Fetch Expenses
-      const expensesData = await getCachedData('expenses', async () => {
-        const { data } = await supabase.from('expenses').select('*');
-        return data;
-      }, CACHE_TTL.expenses);
       const expenses = expensesData || [];
 
       let monthRevenue = 0;
@@ -859,9 +972,14 @@ export default function App() {
       });
       const monthDailyFees = currentMonthMatches.reduce((acc, m) => acc + Number(m.daily_total || 0), 0);
 
-      // Mensalidades - Arrecadação (baseado em todos os pagamentos reais)
+      // Jogadores isentos de mensalidade são ignorados nas somas/pendências financeiras
+      const exemptPlayerIds = new Set(
+        activePlayers.filter((p: any) => Boolean(p.is_exempt)).map((p: any) => p.id)
+      );
+
+      // Mensalidades - Arrecadação (baseado em todos os pagamentos reais de não-isentos)
       payments.forEach(p => {
-        if (p.status === 'paid') {
+        if (p.status === 'paid' && !exemptPlayerIds.has(p.player_id)) {
           if (p.payment_month === currentMonthStr) {
             monthRevenue += Number(p.amount);
           }
@@ -873,6 +991,7 @@ export default function App() {
       const currentPayments = payments.filter(p => p.payment_month === currentMonthStr);
 
       activePlayers.forEach(player => {
+        if (player.is_exempt) return;
         const record = currentPayments.find(p => p.player_id === player.id);
 
         if (player.category === 'Mensalista') {
@@ -908,10 +1027,10 @@ export default function App() {
       }
       const uniqueLastMatchDiarists = uniqueLastMatchDiaristIds.size;
       
-      // Mensalistas únicos ativos que pagaram no mês atual (exclusivo para visitantes)
+      // Mensalistas únicos ativos (não isentos) que pagaram no mês atual (exclusivo para visitantes)
       let mensalistasUnicosPagos = 0;
       activePlayers.forEach(player => {
-        if (player.category === 'Mensalista') {
+        if (player.category === 'Mensalista' && !player.is_exempt) {
           const record = currentPayments.find(p => p.player_id === player.id);
           if (record && record.status === 'paid') {
             mensalistasUnicosPagos++;
@@ -972,9 +1091,9 @@ export default function App() {
         0
       );
 
-      // 2. Mensalidades pagas desde setembro/2026 até o mês atual
+      // 2. Mensalidades pagas (excluindo isentos) desde setembro/2026 até o mês atual
       let mensalistasSinceSepTotal = payments
-        .filter((p: any) => p.status === 'paid' && p.payment_month >= '2026-09' && p.payment_month <= targetConsolidatedMonth)
+        .filter((p: any) => p.status === 'paid' && !exemptPlayerIds.has(p.player_id) && p.payment_month >= '2026-09' && p.payment_month <= targetConsolidatedMonth)
         .reduce((acc: number, p: any) => acc + Number(p.amount || 0), 0);
 
       // 3. Despesas válidas desde setembro/2026 até o mês atual
@@ -995,13 +1114,16 @@ export default function App() {
             m++;
             if (m > 12) { m = 1; y++; }
           }
-          for (const mStr of monthsToQuery) {
-            const summaryData = await getCachedData(`public_monthly_summary_${mStr}`, async () => {
-              const { data, error } = await supabase.rpc('get_public_monthly_financial_summary', { p_month: mStr });
-              if (error) return null;
-              return data;
-            }, CACHE_TTL.public_monthly_summary);
-
+          const monthlySummaries = await Promise.all(
+            monthsToQuery.map((mStr) =>
+              getCachedData(`public_monthly_summary_${mStr}`, async () => {
+                const { data, error } = await supabase.rpc('get_public_monthly_financial_summary', { p_month: mStr });
+                if (error) return null;
+                return data;
+              }, CACHE_TTL.public_monthly_summary)
+            )
+          );
+          for (const summaryData of monthlySummaries) {
             if (summaryData) {
               rpcMensalistas += Number(summaryData.monthly_mensalistas_revenue || 0);
               rpcExpenses += Number(summaryData.monthly_expenses || 0);
@@ -1018,18 +1140,7 @@ export default function App() {
         }
       }
 
-      // 4. Ajustes de saldo (balance_adjustments) - expurgando dados de teste
-      const adjustmentsData = await getCachedData('balance_adjustments', async () => {
-        try {
-          const { data, error } = await supabase.from('balance_adjustments').select('*');
-          if (!error && data && data.length > 0) return data;
-          const local = typeof window !== 'undefined' ? localStorage.getItem('rda_local_adjustments') : null;
-          return local ? JSON.parse(local) : (data || []);
-        } catch {
-          const local = typeof window !== 'undefined' ? localStorage.getItem('rda_local_adjustments') : null;
-          return local ? JSON.parse(local) : [];
-        }
-      }, CACHE_TTL.balance_adjustments);
+      // 4. Ajustes de saldo (balance_adjustments) - já carregados em paralelo
       const adjustments = adjustmentsData || [];
 
       // Filtra estritamente ajustes legítimos
@@ -1093,6 +1204,199 @@ export default function App() {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', backgroundColor: '#121212', color: '#fff' }}>
         <Loader2 className="animate-spin" size={40} style={{ color: '#818cf8' }} />
+      </div>
+    );
+  }
+
+  // MODO MANUTENÇÃO: bloqueia visitantes, jogadores e usuários não-admin
+  const isBlockedByMaintenance = maintenanceMode && currentUserRole !== 'admin' && !(showAdminLoginBypass && !currentUserId);
+
+  if (isBlockedByMaintenance) {
+    const handleOpenAdminLogin = async () => {
+      if (currentUserId) {
+        await handleLogout();
+      }
+      setShowAdminLoginBypass(true);
+      if (typeof window !== 'undefined' && window.location.pathname.toLowerCase() !== '/login') {
+        try {
+          window.history.pushState({}, '', '/login');
+        } catch {
+          // ignore history errors
+        }
+      }
+    };
+
+    const subtitleText =
+      maintenanceMessage.trim() ||
+      'Estamos aplicando melhorias no sistema. Voltamos em alguns instantes!';
+
+    return (
+      <div
+        data-testid="maintenance-lock-screen"
+        style={{
+          minHeight: '100dvh',
+          width: '100%',
+          backgroundColor: '#04070D',
+          color: '#FFFFFF',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '24px 16px',
+          boxSizing: 'border-box',
+        }}
+      >
+        <div
+          style={{
+            width: '100%',
+            maxWidth: '400px',
+            backgroundColor: '#0A0F1A',
+            border: '1px solid rgba(255, 255, 255, 0.14)',
+            borderRadius: '22px',
+            padding: '32px 24px 26px',
+            boxSizing: 'border-box',
+            boxShadow: '0 0 28px rgba(0, 212, 255, 0.12), 0 20px 60px rgba(0, 0, 0, 0.75)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            textAlign: 'center',
+            gap: '18px',
+          }}
+        >
+          {/* Logo do Racha com badge de manutenção */}
+          <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div
+              style={{
+                width: '88px',
+                height: '88px',
+                borderRadius: '50%',
+                overflow: 'hidden',
+                border: '2px solid rgba(0, 212, 255, 0.75)',
+                boxShadow: '0 0 18px rgba(0, 212, 255, 0.3)',
+                backgroundColor: '#04070D',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <img
+                src={appLogoUrl || '/logo.jpg'}
+                alt="Logo RDA"
+                decoding="async"
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            </div>
+            <div
+              style={{
+                position: 'absolute',
+                right: '-4px',
+                bottom: '-2px',
+                width: '32px',
+                height: '32px',
+                borderRadius: '50%',
+                backgroundColor: '#0A0F1A',
+                border: '1.5px solid #F59E0B',
+                boxShadow: '0 0 10px rgba(245, 158, 11, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#FBBF24',
+              }}
+            >
+              <Wrench size={16} />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <span
+              style={{
+                alignSelf: 'center',
+                fontSize: '0.68rem',
+                fontWeight: 800,
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                color: '#FBBF24',
+                backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                padding: '4px 10px',
+                borderRadius: '999px',
+              }}
+            >
+              Manutenção Programada
+            </span>
+            <h1
+              style={{
+                margin: '4px 0 0 0',
+                fontSize: '1.25rem',
+                fontWeight: 800,
+                color: '#FFFFFF',
+                lineHeight: 1.25,
+              }}
+            >
+              Estamos atualizando o app do RDA
+            </h1>
+            <p
+              style={{
+                margin: 0,
+                fontSize: '0.88rem',
+                color: '#94A3B8',
+                lineHeight: 1.5,
+              }}
+            >
+              {subtitleText}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            data-testid="maintenance-refresh-btn"
+            disabled={checkingMaintenance}
+            onClick={() => fetchGlobalSettings(true)}
+            style={{
+              width: '100%',
+              minHeight: '44px',
+              padding: '10px 16px',
+              borderRadius: '12px',
+              border: '1px solid rgba(255, 255, 255, 0.16)',
+              backgroundColor: 'rgba(255, 255, 255, 0.05)',
+              color: '#E2E8F0',
+              fontSize: '0.86rem',
+              fontWeight: 700,
+              cursor: checkingMaintenance ? 'wait' : 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              opacity: checkingMaintenance ? 0.7 : 1,
+              boxSizing: 'border-box',
+            }}
+          >
+            <RefreshCw size={15} className={checkingMaintenance ? 'animate-spin' : ''} />
+            <span>{checkingMaintenance ? 'Verificando...' : 'Verificar novamente'}</span>
+          </button>
+        </div>
+
+        <a
+          href="/login"
+          data-testid="maintenance-admin-login-link"
+          onClick={(e) => {
+            e.preventDefault();
+            handleOpenAdminLogin();
+          }}
+          style={{
+            marginTop: '24px',
+            fontSize: '0.78rem',
+            fontWeight: 600,
+            color: '#64748B',
+            textDecoration: 'none',
+            padding: '8px 12px',
+          }}
+        >
+          Acesso Administrativo
+        </a>
       </div>
     );
   }
@@ -1164,26 +1468,42 @@ export default function App() {
             </button>
           </form>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '4px 0' }}>
-            <div style={{ flex: 1, height: '1px', backgroundColor: 'rgba(255,255,255,0.1)' }}></div>
-            <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)', fontWeight: 600 }}>OU</span>
-            <div style={{ flex: 1, height: '1px', backgroundColor: 'rgba(255,255,255,0.1)' }}></div>
-          </div>
+          {maintenanceMode ? (
+            <button
+              type="button"
+              onClick={() => setShowAdminLoginBypass(false)}
+              style={{
+                width: '100%', padding: '12px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.14)',
+                backgroundColor: 'transparent', color: '#94a3b8', fontSize: '0.85rem', fontWeight: 600,
+                cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
+              }}
+            >
+              Voltar ao aviso de manutenção
+            </button>
+          ) : (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '4px 0' }}>
+                <div style={{ flex: 1, height: '1px', backgroundColor: 'rgba(255,255,255,0.1)' }}></div>
+                <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)', fontWeight: 600 }}>OU</span>
+                <div style={{ flex: 1, height: '1px', backgroundColor: 'rgba(255,255,255,0.1)' }}></div>
+              </div>
 
-          <button
-            type="button"
-            onClick={handleAnonymousSignIn}
-            disabled={loginForm.submitting || loginForm.visitorSubmitting}
-            style={{
-              width: '100%', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.2)',
-              backgroundColor: 'transparent', color: '#e5e7eb', fontSize: '0.95rem', fontWeight: 700,
-              cursor: 'pointer', opacity: loginForm.visitorSubmitting ? 0.7 : 1,
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', transition: 'opacity 0.2s'
-            }}
-          >
-            <span style={{ fontSize: '1.2rem' }}>👁</span>
-            {loginForm.visitorSubmitting ? 'Conectando...' : 'Entrar como Visitante'}
-          </button>
+              <button
+                type="button"
+                onClick={handleAnonymousSignIn}
+                disabled={loginForm.submitting || loginForm.visitorSubmitting}
+                style={{
+                  width: '100%', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.2)',
+                  backgroundColor: 'transparent', color: '#e5e7eb', fontSize: '0.95rem', fontWeight: 700,
+                  cursor: 'pointer', opacity: loginForm.visitorSubmitting ? 0.7 : 1,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', transition: 'opacity 0.2s'
+                }}
+              >
+                <span style={{ fontSize: '1.2rem' }}>👁</span>
+                {loginForm.visitorSubmitting ? 'Conectando...' : 'Entrar como Visitante'}
+              </button>
+            </>
+          )}
         </div>
       </div>
     );
@@ -1227,6 +1547,8 @@ export default function App() {
                       <img
                         src={player.photo}
                         alt={firstName}
+                        loading="lazy"
+                        decoding="async"
                         className="rda-podium-avatar"
                         onError={(event) => { event.currentTarget.style.display = 'none'; }}
                       />
@@ -1286,6 +1608,7 @@ export default function App() {
           <img
             src={appLogoUrl || "/logo.jpg"}
             alt="Logo RDA"
+            decoding="async"
             style={{
               height: '40px',
               width: '40px',
@@ -1492,6 +1815,14 @@ export default function App() {
             </a>
           )}
           <a
+            href="/tabela"
+            className={`sidebar-item ${activeTab === 'tabela' ? 'active' : ''}`}
+            onClick={(e) => { e.preventDefault(); setActiveTab('tabela'); setIsSidebarOpen(false); }}
+          >
+            <span className="sidebar-emoji-container">📋</span>
+            <span style={{ fontSize: '0.92rem', lineHeight: 1.2, whiteSpace: 'nowrap' }}>Tabela e Estatística</span>
+          </a>
+          <a
             href="#"
             className={`sidebar-item ${activeTab === 'historico' ? 'active' : ''}`}
             onClick={(e) => { e.preventDefault(); setActiveTab('historico'); setIsSidebarOpen(false); }}
@@ -1563,6 +1894,32 @@ export default function App() {
 
       {/* CONTEÚDO PRINCIPAL COM DISTÂNCIAS EXATAS */}
       <main className="main-content">
+        {maintenanceMode && currentUserRole === 'admin' && (
+          <div
+            data-testid="admin-maintenance-banner"
+            role="status"
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              marginBottom: '12px',
+              padding: '10px 14px',
+              borderRadius: '12px',
+              backgroundColor: 'rgba(245, 158, 11, 0.14)',
+              border: '1px solid rgba(245, 158, 11, 0.45)',
+              color: '#FDE68A',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              lineHeight: 1.35,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              boxShadow: '0 0 12px rgba(245, 158, 11, 0.15)',
+            }}
+          >
+            ⚠️ Modo Manutenção Ativo — Apenas você (Admin) está visualizando o app
+          </div>
+        )}
         {activeTab === 'inicio' ? (
           <>
             {loadingDashboard ? (
@@ -1929,9 +2286,54 @@ export default function App() {
           </>
         ) : (
           <Suspense fallback={
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', minHeight: '60vh', gap: '16px', color: 'var(--text-muted)' }}>
-              <Loader2 size={32} className="spinner" />
-              <p>Carregando módulo...</p>
+            <div
+              data-testid="tab-skeleton-loader"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px',
+                width: '100%',
+                minHeight: '60vh',
+                padding: '6px 0',
+                backgroundColor: '#04070D',
+                boxSizing: 'border-box'
+              }}
+            >
+              <div style={{
+                height: '32px',
+                width: '48%',
+                borderRadius: '10px',
+                backgroundColor: '#0A0F1A',
+                border: '1px solid rgba(255,255,255,0.06)'
+              }} />
+              <div style={{
+                height: '112px',
+                width: '100%',
+                borderRadius: '16px',
+                backgroundColor: '#0A0F1A',
+                border: '1px solid rgba(255,255,255,0.08)'
+              }} />
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: '12px'
+              }}>
+                <div style={{ height: '84px', borderRadius: '14px', backgroundColor: '#0A0F1A', border: '1px solid rgba(255,255,255,0.07)' }} />
+                <div style={{ height: '84px', borderRadius: '14px', backgroundColor: '#0A0F1A', border: '1px solid rgba(255,255,255,0.07)' }} />
+              </div>
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                paddingTop: '12px',
+                color: '#64748b',
+                fontSize: '0.8rem',
+                fontWeight: 600
+              }}>
+                <Loader2 size={16} className="spinner" />
+                <span>Carregando...</span>
+              </div>
             </div>
           }>
             {activeTab === 'jogadores' ? (
@@ -1939,7 +2341,19 @@ export default function App() {
             ) : activeTab === 'ranking' ? (
           <Ranking userRole={currentUserRole!} can={can} selectedSeason={selectedSeason} onSelectSeason={handleSelectSeason} />
         ) : activeTab === 'partidas' ? (
-          <Partidas mode="partidas" userRole={currentUserRole!} can={can} selectedSeason={selectedSeason} />
+          <Partidas
+            mode="partidas"
+            userRole={currentUserRole!}
+            can={can}
+            selectedSeason={selectedSeason}
+            onOpenTabela={() => setActiveTab('tabela')}
+          />
+        ) : activeTab === 'tabela' ? (
+          <Tabela
+            userRole={currentUserRole!}
+            can={can}
+            onGoToPartidas={() => setActiveTab('partidas')}
+          />
         ) : activeTab === 'historico' ? (
           <HistoricoTemporadas userRole={currentUserRole!} can={can} selectedSeason={selectedSeason} onSelectSeason={handleSelectSeason} />
         ) : activeTab === 'mensalidades' ? (
@@ -1960,6 +2374,8 @@ export default function App() {
             setAppLogoUrl={setAppLogoUrl}
             selectedSeason={selectedSeason}
             onSelectSeason={handleSelectSeason}
+            maintenanceMode={maintenanceMode}
+            onMaintenanceModeChange={setMaintenanceMode}
           />
         ) : (
           <div className="dashboard-card dashboard-card--neon" style={{ padding: '40px', textAlign: 'center', minHeight: '200px', justifyContent: 'center', alignItems: 'center' }}>

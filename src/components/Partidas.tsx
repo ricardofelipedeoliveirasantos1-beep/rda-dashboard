@@ -21,7 +21,6 @@ import {
   RotateCcw,
   MoreVertical,
   Plus,
-  Play,
   CheckCircle2,
   Trophy,
   Shield,
@@ -94,6 +93,7 @@ interface PartidasProps {
   userRole: 'admin' | 'assistant' | 'visitor' | 'treasurer';
   can: (action: any) => boolean;
   selectedSeason?: string;
+  onOpenTabela?: () => void;
 }
 
 const WHATSAPP_TEAMS: Array<{
@@ -168,7 +168,7 @@ export function formatMatchLineupForWhatsApp(match: Match, organizationName = 'R
   return [headerLines.join('\n'), ...teamBlocks].join('\n\n');
 }
 
-export default function Partidas({ mode = 'partidas', userRole, can, selectedSeason }: PartidasProps) {
+export default function Partidas({ mode = 'partidas', userRole, can, selectedSeason, onOpenTabela }: PartidasProps) {
   const [seasonFilter, setSeasonFilter] = useState<string>(() => selectedSeason || 'all');
 
   useEffect(() => {
@@ -1862,33 +1862,35 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
                       }}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {/* BOTÕES DE AÇÃO - APENAS SE EM ANDAMENTO */}
+                      {/* BOTÕES DE AÇÃO - APENAS SE EM ANDAMENTO (SÚMULA CONCENTRADA NA ABA TABELA) */}
                       {match.status === 'in_progress' ? (
                         !can('edit_match') ? (
-                          <div style={{ display: 'flex', gap: '8px', marginBottom: '4px' }}>
-                            <button 
-                              onClick={() => handleOpenStats(match)}
-                              style={{
-                                flex: 1,
-                                padding: '10px',
-                                backgroundColor: 'rgba(255,255,255,0.03)',
-                                border: '1px solid rgba(255,255,255,0.08)',
-                                borderRadius: '10px',
-                                color: 'var(--text-primary)',
-                                fontSize: '0.8rem',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                gap: '6px',
-                                transition: 'var(--transition)'
-                              }}
-                            >
-                              <Users size={12} />
-                              Visualizar Escalação
-                            </button>
-                          </div>
+                          onOpenTabela ? (
+                            <div style={{ display: 'flex', gap: '8px', marginBottom: '4px' }}>
+                              <button 
+                                onClick={onOpenTabela}
+                                style={{
+                                  flex: 1,
+                                  padding: '10px',
+                                  backgroundColor: 'rgba(255, 215, 0, 0.08)',
+                                  border: '1px solid rgba(255, 215, 0, 0.35)',
+                                  borderRadius: '10px',
+                                  color: '#FFD700',
+                                  fontSize: '0.8rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: '6px',
+                                  transition: 'var(--transition)'
+                                }}
+                              >
+                                <Trophy size={13} />
+                                Abrir Tabela
+                              </button>
+                            </div>
+                          ) : null
                         ) : (
                           <div style={{ display: 'flex', gap: '8px', marginBottom: '4px' }}>
                             <button 
@@ -1931,29 +1933,6 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
                               title="Excluir Partida"
                             >
                               <Trash2 size={16} />
-                            </button>
-                            
-                            <button 
-                              onClick={() => handleOpenStats(match)}
-                              style={{
-                                flex: 1,
-                                padding: '10px',
-                                backgroundColor: 'rgba(99, 102, 241, 0.1)',
-                                border: '1px solid rgba(99, 102, 241, 0.2)',
-                                borderRadius: '10px',
-                                color: '#818cf8',
-                                fontSize: '0.8rem',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                gap: '6px',
-                                transition: 'var(--transition)'
-                              }}
-                            >
-                              <Play size={12} />
-                              Lançar Estatísticas
                             </button>
                           </div>
                         )
@@ -2129,7 +2108,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
                                 }}>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: 0 }}>
                                     {mp.player?.photo_url ? (
-                                      <img src={mp.player.photo_url} alt={mp.player.name} style={{ width: 26, height: 26, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+                                      <img src={mp.player.photo_url} alt={mp.player.name} loading="lazy" decoding="async" style={{ width: 26, height: 26, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
                                     ) : (
                                       <div style={{ width: 26, height: 26, borderRadius: '50%', backgroundColor: '#1c1c1c', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                                         <User size={13} style={{ color: 'var(--text-muted)' }} />
@@ -2219,7 +2198,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
                                       <div key={mp.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem' }}>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                           {mp.player?.photo_url ? (
-                                            <img src={mp.player.photo_url} alt={mp.player.name} style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover' }} />
+                                            <img src={mp.player.photo_url} alt={mp.player.name} loading="lazy" decoding="async" style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover' }} />
                                           ) : (
                                             <div style={{ width: '20px', height: '20px', borderRadius: '50%', backgroundColor: '#262626', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                               <User size={10} style={{ color: 'var(--text-muted)' }} />
@@ -2277,6 +2256,36 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
                     </div>
                   )}
                 </article>
+
+                {match.status === 'in_progress' && onOpenTabela && (
+                  <button
+                    type="button"
+                    data-testid={`btn-open-tabela-${match.id}`}
+                    onClick={onOpenTabela}
+                    style={{
+                      width: '100%',
+                      minHeight: '52px',
+                      padding: '12px 18px',
+                      borderRadius: '16px',
+                      background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.96) 0%, rgba(10, 15, 26, 0.98) 100%)',
+                      border: '1.5px solid rgba(255, 215, 0, 0.55)',
+                      boxShadow: '0 0 14px rgba(255, 215, 0, 0.2)',
+                      color: '#FFD700',
+                      fontSize: '0.9rem',
+                      fontWeight: 800,
+                      letterSpacing: '0.05em',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '10px',
+                      cursor: 'pointer',
+                      boxSizing: 'border-box'
+                    }}
+                  >
+                    <Trophy size={18} />
+                    <span>ABRIR TABELA DE JOGOS</span>
+                  </button>
+                )}
 
                 {match.status === 'in_progress' && (
                   <button
@@ -3127,7 +3136,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                 {mp.player?.photo_url ? (
-                                  <img src={mp.player.photo_url} alt={mp.player.name} style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
+                                  <img src={mp.player.photo_url} alt={mp.player.name} loading="lazy" decoding="async" style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
                                 ) : (
                                   <div style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: '#262626', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     <User size={16} style={{ color: 'var(--text-muted)' }} />
@@ -3753,7 +3762,9 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
                   {player.photo_url ? (
                     <img 
                       src={player.photo_url} 
-                      alt={player.name} 
+                      alt={player.name}
+                      loading="lazy"
+                      decoding="async"
                       style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover', marginBottom: '6px' }}
                     />
                   ) : (
