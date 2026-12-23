@@ -310,13 +310,13 @@ describe('RDA — Controles e Switches de Permissões de Temporadas (Assistente 
       // Visualiza as temporadas
       await waitFor(() => {
         expect(screen.getByText('Histórico & Temporadas')).toBeInTheDocument();
-        expect(screen.getByText('TEMPORADA')).toBeInTheDocument();
+        expect(screen.getByText('EM ANDAMENTO')).toBeInTheDocument();
       });
 
       // Botões de finalizar e criar temporada NÃO devem aparecer
-      expect(screen.queryByText('Finalizar Temporada')).toBeNull();
-      expect(screen.queryByText('Nova Temporada')).toBeNull();
-      expect(screen.queryByText('Reabrir Temporada')).toBeNull();
+      expect(screen.queryByText('Finalizar')).toBeNull();
+      expect(screen.queryByText('Nova Temp')).toBeNull();
+      expect(screen.queryByText('Reabrir')).toBeNull();
     });
 
     it('assistente com finalize_season visualiza botões "Finalizar Temporada" e "Nova Temporada"', async () => {
@@ -333,8 +333,8 @@ describe('RDA — Controles e Switches de Permissões de Temporadas (Assistente 
       );
 
       await waitFor(() => {
-        expect(screen.getByText('Finalizar Temporada')).toBeInTheDocument();
-        expect(screen.getByText('Nova Temporada')).toBeInTheDocument();
+        expect(screen.getByText('Finalizar')).toBeInTheDocument();
+        expect(screen.getByText('Nova Temp')).toBeInTheDocument();
       });
     });
 
@@ -357,11 +357,11 @@ describe('RDA — Controles e Switches de Permissões de Temporadas (Assistente 
       );
 
       await waitFor(() => {
-        expect(screen.getByText('Reabrir Temporada')).toBeInTheDocument();
+        expect(screen.getByText('Reabrir')).toBeInTheDocument();
       });
 
       // Como não tem finalize_season, não vê Nova Temporada
-      expect(screen.queryByText('Nova Temporada')).toBeNull();
+      expect(screen.queryByText('Nova Temp')).toBeNull();
     });
   });
 });

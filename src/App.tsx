@@ -35,7 +35,8 @@ import {
   ResumoMensalCard,
   ProximaPartidaCard,
   UltimaPartidaCard,
-  AniversariantesCard
+  AniversariantesCard,
+  type CashFlowPoint
 } from './components/DashboardPremiumCards';
 import {
   Users,
@@ -537,6 +538,8 @@ export default function App() {
   const [totalMatches, setTotalMatches] = useState(0);
   const [totalGoals, setTotalGoals] = useState(0);
   const [totalAssists, setTotalAssists] = useState(0);
+  const [monthlyGoals, setMonthlyGoals] = useState<number[]>(() => Array(12).fill(0));
+  const [monthlyAssists, setMonthlyAssists] = useState<number[]>(() => Array(12).fill(0));
   const [topScorers, setTopScorers] = useState<any[]>([]);
   const [topAssists, setTopAssists] = useState<any[]>([]);
   const [topPoints, setTopPoints] = useState<any[]>([]);
@@ -557,6 +560,7 @@ export default function App() {
   const [totalExpenses, setTotalExpenses] = useState(2870.00);
   const [monthlyExpenses, setMonthlyExpenses] = useState(0);
   const [accumulatedBalance, setAccumulatedBalance] = useState(130.00);
+  const [cashFlowData, setCashFlowData] = useState<CashFlowPoint[]>([]);
 
   // Gestão Centralizada de Temporadas
   const [selectedSeason, setSelectedSeason] = useState<string>(() => getSelectedSeason());
@@ -829,6 +833,8 @@ export default function App() {
       // Aggregate Stats
       let tGoals = 0;
       let tAssists = 0;
+      const mGoals: number[] = Array(12).fill(0);
+      const mAssists: number[] = Array(12).fill(0);
 
 
       const playerStatsMap: Record<string, any> = {};
@@ -889,6 +895,12 @@ export default function App() {
             tGoals += (stats.goals || 0);
             tAssists += (stats.assists || 0);
 
+            const monthIdx = parseInt(String(match.match_date || '').substring(5, 7), 10) - 1;
+            if (monthIdx >= 0 && monthIdx < 12) {
+              mGoals[monthIdx] += (stats.goals || 0);
+              mAssists[monthIdx] += (stats.assists || 0);
+            }
+
             playerStatsMap[pId].goals += (stats.goals || 0);
             playerStatsMap[pId].assists += (stats.assists || 0);
           }
@@ -897,6 +909,8 @@ export default function App() {
 
       setTotalGoals(tGoals);
       setTotalAssists(tAssists);
+      setMonthlyGoals(mGoals);
+      setMonthlyAssists(mAssists);
 
 
       const allPlayersList = Object.values(playerStatsMap);
@@ -976,6 +990,26 @@ export default function App() {
       const exemptPlayerIds = new Set(
         activePlayers.filter((p: any) => Boolean(p.is_exempt)).map((p: any) => p.id)
       );
+
+      const dashboardCashFlow: CashFlowPoint[] = Array.from({ length: 6 }, (_, index) => {
+        const monthDate = new Date(now.getFullYear(), now.getMonth() - (5 - index), 1);
+        const monthKey = `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, '0')}`;
+        const monthlyIncome = payments
+          .filter((p: any) => p.status === 'paid' && !exemptPlayerIds.has(p.player_id) && p.payment_month === monthKey)
+          .reduce((acc: number, p: any) => acc + Number(p.amount || 0), 0);
+        const dailyIncome = allFinishedMatches
+          .filter((m: any) => m.match_date && m.match_date.startsWith(monthKey))
+          .reduce((acc: number, m: any) => acc + Number(m.daily_total || 0), 0);
+        const monthExpenses = expenses
+          .filter((e: any) => e.expense_date && e.expense_date.startsWith(monthKey))
+          .reduce((acc: number, e: any) => acc + Number(e.amount || 0), 0);
+        return {
+          month: monthKey,
+          income: Number((monthlyIncome + dailyIncome).toFixed(2)),
+          expense: Number(monthExpenses.toFixed(2))
+        };
+      });
+      setCashFlowData(dashboardCashFlow);
 
       // Mensalidades - Arrecadação (baseado em todos os pagamentos reais de não-isentos)
       payments.forEach(p => {
@@ -1943,6 +1977,8 @@ export default function App() {
                   totalMatches={totalMatches}
                   totalGoals={totalGoals}
                   totalAssists={totalAssists}
+                  monthlyGoals={monthlyGoals}
+                  monthlyAssists={monthlyAssists}
                   seasonYear={selectedSeason}
                 />
 
@@ -2205,6 +2241,7 @@ export default function App() {
                       monthlyExpenses={monthlyExpenses}
                       pendingAmount={pendingAmount}
                       accumulatedBalance={accumulatedBalance}
+                      cashFlow={cashFlowData}
                     />
                   </>
                 )}

@@ -37,10 +37,16 @@ describe('RDA — Dashboard Premium Cards (Fidelidade Visual à Referência)', (
     expect(screen.getByText('Partidas')).toBeInTheDocument();
 
     expect(screen.getByText('509')).toBeInTheDocument();
-    expect(screen.getByText('Gols')).toBeInTheDocument();
+    const golsLabels = screen.getAllByText('Gols');
+    expect(golsLabels).toHaveLength(2);
+    expect(golsLabels.some((el) => el.classList.contains('rda-season-box-label'))).toBe(true);
+    expect(golsLabels.some((el) => !el.classList.contains('rda-season-box-label'))).toBe(true);
 
     expect(screen.getByText('310')).toBeInTheDocument();
-    expect(screen.getByText('Assistências')).toBeInTheDocument();
+    const assistsLabels = screen.getAllByText('Assistências');
+    expect(assistsLabels).toHaveLength(2);
+    expect(assistsLabels.some((el) => el.classList.contains('rda-season-box-label'))).toBe(true);
+    expect(assistsLabels.some((el) => !el.classList.contains('rda-season-box-label'))).toBe(true);
   });
 
   it('deve renderizar o Card Financeiro Geral com valores formatados e destaque no Saldo Líquido', () => {

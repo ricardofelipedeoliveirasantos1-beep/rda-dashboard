@@ -717,6 +717,130 @@ export const GoldCoinsItemIcon: React.FC<{ size?: number }> = ({ size = 20 }) =>
    COMPONENTE 1: RESUMO DA TEMPORADA (100% FIEL À REFERÊNCIA)
    ========================================================================== */
 
+const MONTH_LABELS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+const buildSmoothPath = (pts: { x: number; y: number }[]): string => {
+  if (pts.length === 0) return '';
+  let d = `M ${pts[0].x} ${pts[0].y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[i + 2] || p2;
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`;
+  }
+  return d;
+};
+
+export const MonthlyEvolutionChart: React.FC<{ goals: number[]; assists: number[] }> = ({ goals, assists }) => {
+  const [activeIdx, setActiveIdx] = React.useState<number | null>(null);
+
+  const W = 340;
+  const H = 176;
+  const padL = 14;
+  const padR = 14;
+  const padT = 24;
+  const padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const g = Array.from({ length: 12 }, (_, i) => Number(goals[i] || 0));
+  const a = Array.from({ length: 12 }, (_, i) => Number(assists[i] || 0));
+  const maxVal = Math.max(1, ...g, ...a);
+
+  const xAt = (i: number) => padL + (plotW * i) / 11;
+  const yAt = (v: number) => padT + plotH - (v / maxVal) * plotH;
+
+  const gPts = g.map((v, i) => ({ x: xAt(i), y: yAt(v) }));
+  const aPts = a.map((v, i) => ({ x: xAt(i), y: yAt(v) }));
+  const gridLevels = [0, 0.25, 0.5, 0.75, 1];
+
+  const tooltipX = activeIdx !== null ? Math.min(Math.max(xAt(activeIdx), 62), W - 62) : 0;
+
+  return (
+    <div data-testid="chart-evolucao-mensal" style={{ width: '100%', marginTop: '14px' }}>
+      <div style={{ height: '1px', width: '100%', background: 'rgba(255,255,255,0.1)', marginBottom: '12px' }} />
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff' }}>Evolução Mensal</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 600, color: '#d4d4d8' }}>
+            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#22c55e', boxShadow: '0 0 6px #22c55e' }} />
+            Gols
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 600, color: '#d4d4d8' }}>
+            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#facc15', boxShadow: '0 0 6px #facc15' }} />
+            Assistências
+          </span>
+        </div>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        width="100%"
+        style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible' }}
+        role="img"
+        aria-label="Evolução mensal de gols e assistências"
+      >
+        <defs>
+          <filter id="glowGoals" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="2" result="b" />
+            <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+        </defs>
+
+        {gridLevels.map((lv) => {
+          const y = padT + plotH - lv * plotH;
+          return <line key={lv} x1={padL} x2={W - padR} y1={y} y2={y} stroke="rgba(255,255,255,0.07)" strokeWidth="1" />;
+        })}
+
+        <path d={buildSmoothPath(gPts)} fill="none" stroke="#22c55e" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" filter="url(#glowGoals)" />
+        <path d={buildSmoothPath(aPts)} fill="none" stroke="#facc15" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" filter="url(#glowGoals)" />
+
+        {g.map((gv, i) => {
+          const av = a[i];
+          const goalsAbove = gv >= av;
+          const gLabelY = gPts[i].y + (goalsAbove ? -8 : 15);
+          const aLabelY = aPts[i].y + (goalsAbove ? 15 : -8);
+          const isActive = activeIdx === i;
+          return (
+            <g key={i}>
+              <circle cx={gPts[i].x} cy={gPts[i].y} r={isActive ? 4.6 : 3.2} fill="#0a0f1a" stroke="#22c55e" strokeWidth="2" />
+              <circle cx={aPts[i].x} cy={aPts[i].y} r={isActive ? 4.6 : 3.2} fill="#0a0f1a" stroke="#facc15" strokeWidth="2" />
+              <text x={gPts[i].x} y={gLabelY} textAnchor="middle" fontSize="9" fontWeight="700" fill="#bbf7d0">{gv}</text>
+              <text x={aPts[i].x} y={aLabelY} textAnchor="middle" fontSize="9" fontWeight="700" fill="#fef08a">{av}</text>
+              <text x={xAt(i)} y={H - 8} textAnchor="middle" fontSize="9" fontWeight={isActive ? 800 : 500} fill={isActive ? '#ffffff' : '#94a3b8'}>{MONTH_LABELS[i]}</text>
+              <rect
+                x={xAt(i) - plotW / 22}
+                y={0}
+                width={plotW / 11}
+                height={H}
+                fill="transparent"
+                style={{ cursor: 'pointer' }}
+                onClick={() => setActiveIdx(isActive ? null : i)}
+                onMouseEnter={() => setActiveIdx(i)}
+                onMouseLeave={() => setActiveIdx(null)}
+              />
+            </g>
+          );
+        })}
+
+        {activeIdx !== null && (
+          <g pointerEvents="none" data-testid="chart-tooltip">
+            <rect x={tooltipX - 56} y={0} width={112} height={22} rx={6} fill="#0a0f1a" stroke="rgba(255,255,255,0.25)" />
+            <text x={tooltipX} y={14} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff">
+              {MONTH_LABELS[activeIdx]}: {g[activeIdx]} gols • {a[activeIdx]} assist.
+            </text>
+          </g>
+        )}
+      </svg>
+    </div>
+  );
+};
+
 export interface ResumoTemporadaCardProps {
   totalPlayers: number;
   totalMensalistas: number;
@@ -724,6 +848,8 @@ export interface ResumoTemporadaCardProps {
   totalMatches: number;
   totalGoals: number;
   totalAssists: number;
+  monthlyGoals?: number[];
+  monthlyAssists?: number[];
   seasonYear?: string;
 }
 
@@ -734,6 +860,8 @@ export const ResumoTemporadaCard: React.FC<ResumoTemporadaCardProps> = ({
   totalMatches,
   totalGoals,
   totalAssists,
+  monthlyGoals = [],
+  monthlyAssists = [],
   seasonYear
 }) => {
   return (
@@ -1115,6 +1243,8 @@ export const ResumoTemporadaCard: React.FC<ResumoTemporadaCardProps> = ({
           </div>
         </div>
       </div>
+
+      <MonthlyEvolutionChart goals={monthlyGoals} assists={monthlyAssists} />
     </div>
   );
 };
@@ -1123,6 +1253,261 @@ export const ResumoTemporadaCard: React.FC<ResumoTemporadaCardProps> = ({
    COMPONENTE 2: FINANCEIRO GERAL (100% FIEL À REFERÊNCIA)
    ========================================================================== */
 
+const formatCurrencyBRL = (val: number): string => {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
+};
+
+export interface CashFlowPoint {
+  month: string;
+  income: number;
+  expense: number;
+}
+
+const formatCompactBRL = (value: number): string => {
+  const abs = Math.abs(value);
+  if (abs >= 1000) {
+    const rounded = Math.abs(value) >= 100000 ? Math.round(value / 1000) : Math.round((value / 1000) * 10) / 10;
+    return `${rounded.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}k`;
+  }
+  return Math.round(value).toLocaleString('pt-BR');
+};
+
+const roundedTopBarPath = (x: number, y: number, width: number, height: number, radius: number): string => {
+  if (height <= 0) return '';
+  const r = Math.min(radius, width / 2, height);
+  return `M ${x} ${y + height} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} L ${x + width - r} ${y} Q ${x + width} ${y} ${x + width} ${y + r} L ${x + width} ${y + height} Z`;
+};
+
+const buildLastSixMonthSlots = () => {
+  const now = new Date();
+  return Array.from({ length: 6 }, (_, index) => {
+    const date = new Date(now.getFullYear(), now.getMonth() - (5 - index), 1);
+    const monthIndex = date.getMonth();
+    return {
+      key: `${date.getFullYear()}-${String(monthIndex + 1).padStart(2, '0')}`,
+      label: MONTH_LABELS[monthIndex]
+    };
+  });
+};
+
+export const CashFlowChart: React.FC<{ data?: CashFlowPoint[] }> = ({ data = [] }) => {
+  const [activeBar, setActiveBar] = React.useState<{ index: number; kind: 'income' | 'expense' } | null>(null);
+  const filterId = React.useId().replace(/:/g, '');
+  const dataByMonth = new Map(data.map((item) => [item.month, item]));
+  const values = buildLastSixMonthSlots().map((slot) => {
+    const entry = dataByMonth.get(slot.key);
+    return {
+      ...slot,
+      income: Number(entry?.income || 0),
+      expense: Number(entry?.expense || 0)
+    };
+  });
+
+  const W = 340;
+  const H = 204;
+  const padL = 8;
+  const padR = 8;
+  const padT = 28;
+  const padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const maxValue = Math.max(1, ...values.flatMap((value) => [value.income, value.expense]));
+  const groupW = plotW / 6;
+  const barW = 11;
+  const barGap = 4;
+  const yAt = (value: number) => padT + plotH - (value / maxValue) * plotH;
+  const baselineY = yAt(0);
+  const gridLevels = [0, 0.25, 0.5, 0.75, 1];
+
+  const activePoint = activeBar
+    ? {
+        label: values[activeBar.index].label,
+        value: activeBar.kind === 'income' ? values[activeBar.index].income : values[activeBar.index].expense
+      }
+    : null;
+  const tooltipX = activeBar
+    ? Math.min(Math.max(padL + groupW * (activeBar.index + 0.5), 78), W - 78)
+    : 0;
+
+  return (
+    <div data-testid="chart-fluxo-caixa" style={{ width: '100%', minWidth: 0, marginTop: '14px' }}>
+      <div style={{ height: '1px', width: '100%', background: 'rgba(255,255,255,0.1)', marginBottom: '12px' }} />
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+        <span style={{ fontSize: '12px', fontWeight: 800, color: '#ffffff', letterSpacing: '0.04em' }}>
+          FLUXO DE CAIXA (6 MESES)
+        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '10px', fontWeight: 700, color: '#d4d4d8' }}>
+            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#22c55e', boxShadow: '0 0 6px #22c55e' }} />
+            Entradas
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '10px', fontWeight: 700, color: '#d4d4d8' }}>
+            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#f43f5e', boxShadow: '0 0 6px #f43f5e' }} />
+            Saídas
+          </span>
+        </div>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        width="100%"
+        style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible' }}
+        role="img"
+        aria-label="Fluxo de caixa dos últimos 6 meses: entradas e saídas"
+      >
+        <defs>
+          <filter id={`${filterId}-income-glow`} x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="1.8" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <filter id={`${filterId}-expense-glow`} x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="1.8" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        <rect
+          x="0"
+          y="0"
+          width={W}
+          height={H}
+          fill="rgba(0,0,0,0)"
+          pointerEvents="all"
+          onClick={() => setActiveBar(null)}
+        />
+
+        {gridLevels.map((level) => {
+          const y = padT + plotH - level * plotH;
+          return (
+            <line
+              key={level}
+              x1={padL}
+              x2={W - padR}
+              y1={y}
+              y2={y}
+              stroke={level === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.06)'}
+              strokeWidth="1"
+            />
+          );
+        })}
+
+        {values.map((point, index) => {
+          const groupCenter = padL + groupW * (index + 0.5);
+          const incomeX = groupCenter - barGap / 2 - barW;
+          const expenseX = groupCenter + barGap / 2;
+          const incomeY = yAt(point.income);
+          const expenseY = yAt(point.expense);
+          const incomeH = baselineY - incomeY;
+          const expenseH = baselineY - expenseY;
+          const incomeActive = activeBar?.index === index && activeBar.kind === 'income';
+          const expenseActive = activeBar?.index === index && activeBar.kind === 'expense';
+
+          return (
+            <g key={point.key}>
+              {incomeH > 0 && (
+                <path
+                  d={roundedTopBarPath(incomeX, incomeY, barW, incomeH, 4)}
+                  fill="#22c55e"
+                  opacity={incomeActive ? 1 : 0.94}
+                  filter={`url(#${filterId}-income-glow)`}
+                />
+              )}
+              {expenseH > 0 && (
+                <path
+                  d={roundedTopBarPath(expenseX, expenseY, barW, expenseH, 4)}
+                  fill="#f43f5e"
+                  opacity={expenseActive ? 1 : 0.94}
+                  filter={`url(#${filterId}-expense-glow)`}
+                />
+              )}
+
+              <text x={incomeX + barW / 2} y={incomeY - 5} textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#86efac">
+                {formatCompactBRL(point.income)}
+              </text>
+              <text x={expenseX + barW / 2} y={expenseY - 5} textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#fda4af">
+                {formatCompactBRL(point.expense)}
+              </text>
+
+              <rect
+                x={incomeX - 1.5}
+                y={padT}
+                width={barW + 3}
+                height={plotH + 8}
+                fill="rgba(0,0,0,0)"
+                pointerEvents="all"
+                style={{ cursor: 'pointer' }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setActiveBar({ index, kind: 'income' });
+                }}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === 'mouse') setActiveBar({ index, kind: 'income' });
+                }}
+                onPointerLeave={(event) => {
+                  if (event.pointerType === 'mouse') setActiveBar(null);
+                }}
+              />
+              <rect
+                x={expenseX - 1.5}
+                y={padT}
+                width={barW + 3}
+                height={plotH + 8}
+                fill="rgba(0,0,0,0)"
+                pointerEvents="all"
+                style={{ cursor: 'pointer' }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setActiveBar({ index, kind: 'expense' });
+                }}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === 'mouse') setActiveBar({ index, kind: 'expense' });
+                }}
+                onPointerLeave={(event) => {
+                  if (event.pointerType === 'mouse') setActiveBar(null);
+                }}
+              />
+
+              <text
+                x={groupCenter}
+                y={H - 8}
+                textAnchor="middle"
+                fontSize="9"
+                fontWeight={activeBar?.index === index ? 800 : 600}
+                fill={activeBar?.index === index ? '#ffffff' : '#94a3b8'}
+              >
+                {point.label}
+              </text>
+            </g>
+          );
+        })}
+
+        {activePoint && activeBar && (
+          <g pointerEvents="none" data-testid="chart-fluxo-tooltip">
+            <rect
+              x={tooltipX - 76}
+              y={0}
+              width={152}
+              height={20}
+              rx={6}
+              fill="#061225"
+              stroke={activeBar.kind === 'income' ? 'rgba(34,197,94,0.65)' : 'rgba(244,63,94,0.65)'}
+            />
+            <text x={tooltipX} y={13.5} textAnchor="middle" fontSize="8.3" fontWeight="700" fill="#ffffff">
+              {activePoint.label} • {activeBar.kind === 'income' ? 'Entradas' : 'Saídas'}: {formatCurrencyBRL(activePoint.value)}
+            </text>
+          </g>
+        )}
+      </svg>
+    </div>
+  );
+};
+
 export interface FinanceiroGeralCardProps {
   totalRevenue: number;
   totalExpenses: number;
@@ -1130,11 +1515,8 @@ export interface FinanceiroGeralCardProps {
   monthlyExpenses: number;
   pendingAmount: number;
   accumulatedBalance: number;
+  cashFlow?: CashFlowPoint[];
 }
-
-const formatCurrencyBRL = (val: number): string => {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
-};
 
 export const FinanceiroGeralCard: React.FC<FinanceiroGeralCardProps> = ({
   totalRevenue,
@@ -1142,7 +1524,8 @@ export const FinanceiroGeralCard: React.FC<FinanceiroGeralCardProps> = ({
   monthlyRevenue,
   monthlyExpenses,
   pendingAmount,
-  accumulatedBalance
+  accumulatedBalance,
+  cashFlow
 }) => {
   return (
     <div
@@ -1477,6 +1860,8 @@ export const FinanceiroGeralCard: React.FC<FinanceiroGeralCardProps> = ({
           </div>
         </div>
       </div>
+
+      <CashFlowChart data={cashFlow} />
     </div>
   );
 };

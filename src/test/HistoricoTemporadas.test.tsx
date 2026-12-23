@@ -185,10 +185,10 @@ describe('RDA — Tela de Histórico de Temporadas e Virada de Ano', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Nova Temporada')).toBeInTheDocument();
+      expect(screen.getByText('Nova Temp')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByText('Nova Temporada'));
+    fireEvent.click(screen.getByText('Nova Temp'));
 
     await waitFor(() => {
       expect(screen.getByText('Iniciar Nova Temporada')).toBeInTheDocument();
@@ -214,10 +214,10 @@ describe('RDA — Tela de Histórico de Temporadas e Virada de Ano', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Finalizar Temporada')).toBeInTheDocument();
+      expect(screen.getByText('Finalizar')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByText('Finalizar Temporada'));
+    fireEvent.click(screen.getByText('Finalizar'));
 
     await waitFor(() => {
       expect(screen.getByText('Finalizar Temporada 2027')).toBeInTheDocument();
@@ -244,9 +244,9 @@ describe('RDA — Tela de Histórico de Temporadas e Virada de Ano', () => {
       expect(screen.getByText(/Histórico & Temporadas/i)).toBeInTheDocument();
     });
 
-    expect(screen.queryByText('Nova Temporada')).not.toBeInTheDocument();
-    expect(screen.queryByText('Finalizar Temporada')).not.toBeInTheDocument();
-    expect(screen.queryByText('Reabrir Temporada')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nova Temp')).not.toBeInTheDocument();
+    expect(screen.queryByText('Finalizar')).not.toBeInTheDocument();
+    expect(screen.queryByText('Reabrir')).not.toBeInTheDocument();
   });
 
   it('8. Permite alternar entre a visão de "Temporadas" e "Partidas Finalizadas"', async () => {
