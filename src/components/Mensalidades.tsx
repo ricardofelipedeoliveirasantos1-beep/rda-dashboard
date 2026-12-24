@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { getCachedData, invalidateCache, CACHE_TTL } from '../services/dataCache';
+import { subscribeRealtimeSync } from '../services/realtimeSync';
 import {
   Search,
   User,
@@ -115,13 +116,16 @@ export default function Mensalidades({ userRole: _userRole, can: _can }: { userR
     loadGlobalData();
   }, []);
 
-  const loadMonthData = async (monthStr: string) => {
-    if (financeCache.current[monthStr]) {
+  const loadMonthData = async (monthStr: string, forceRefresh = false) => {
+    if (!forceRefresh && financeCache.current[monthStr]) {
       setPayments(financeCache.current[monthStr].payments);
       return;
     }
 
     try {
+      if (forceRefresh) {
+        invalidateCache('monthly_payments');
+      }
       const allPayments = await getCachedData('monthly_payments', async () => {
         const { data } = await supabase.from('monthly_payments').select('*');
         return data;
@@ -140,6 +144,42 @@ export default function Mensalidades({ userRole: _userRole, can: _can }: { userR
   useEffect(() => {
     if (!globalLoaded) return;
     loadMonthData(currentMonthStr);
+  }, [currentMonthStr, globalLoaded]);
+
+  useEffect(() => {
+    if (!globalLoaded) return;
+    const unsubscribe = subscribeRealtimeSync(['monthly_payments', 'players', 'settings'], async (event) => {
+      financeCache.current = {};
+      if (event.table === 'players' || event.table === '*') {
+        try {
+          const { data: playersData } = await supabase
+            .from('players')
+            .select('id, name, photo_url, category, is_exempt')
+            .eq('is_active', true)
+            .in('category', ['Mensalista', 'mensalista'])
+            .order('name', { ascending: true });
+          if (playersData) setPlayers(playersData);
+        } catch (err) {
+          console.warn('Erro ao revalidar jogadores em Mensalidades:', err);
+        }
+      }
+      if (event.table === 'settings' || event.table === '*') {
+        try {
+          const { data: settingsData } = await supabase
+            .from('settings')
+            .select('monthly_fee')
+            .eq('id', 'default')
+            .single();
+          if (settingsData && settingsData.monthly_fee !== undefined) {
+            setDefaultMonthlyFee(Number(settingsData.monthly_fee));
+          }
+        } catch (err) {
+          console.warn('Erro ao revalidar configurações em Mensalidades:', err);
+        }
+      }
+      await loadMonthData(currentMonthStr, true);
+    });
+    return () => unsubscribe();
   }, [currentMonthStr, globalLoaded]);
 
   const handleTogglePayment = async (playerId: string, currentStatus: 'paid' | 'pending') => {

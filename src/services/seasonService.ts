@@ -885,13 +885,34 @@ export async function fetchPublicSeasonsList(): Promise<PublicSeasonItem[]> {
 }
 
 /**
+ * Verifica se o status de uma temporada representa uma temporada ativa.
+ */
+export function isActiveSeasonStatus(status: string | null | undefined): boolean {
+  const normalized = (status || '').trim().toLowerCase();
+  return normalized === 'in_progress' || normalized === 'ativa' || normalized === 'active';
+}
+
+/**
+ * Busca a temporada ativa atual ('in_progress' / 'ativa') no banco.
+ * Retorna null quando não houver nenhuma temporada ativa.
+ */
+export async function fetchActiveSeason(): Promise<PublicSeasonItem | null> {
+  try {
+    const list = await fetchPublicSeasonsList();
+    return list.find(s => isActiveSeasonStatus(s.status)) || null;
+  } catch (err) {
+    console.warn('Erro ao verificar temporada ativa:', err);
+    return null;
+  }
+}
+
+/**
  * Retorna o ano da temporada atualmente ativa ('in_progress') no banco.
  * Se nenhuma estiver 'in_progress', retorna o ano civil corrente.
  */
 export async function getActiveSeasonYear(): Promise<string> {
   try {
-    const list = await fetchPublicSeasonsList();
-    const active = list.find(s => s.status === 'in_progress');
+    const active = await fetchActiveSeason();
     if (active && active.year) {
       return active.year;
     }

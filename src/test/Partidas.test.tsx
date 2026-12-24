@@ -820,4 +820,237 @@ describe('Partidas — Copiar Escalação para WhatsApp', () => {
   });
 });
 
+describe('Partidas — Validação Preventiva de Temporada Ativa e Erro Real do Supabase', () => {
+  const samplePlayers = [
+    {
+      id: 'p-1',
+      name: 'Jogador Teste 01',
+      birth_date: null,
+      position: 'Meia',
+      category: 'Mensalista',
+      fee: 50,
+      photo_url: null,
+      is_active: true,
+    },
+  ];
+
+  const createQueryMock = (data: any = [], error: any = null) => {
+    const query: any = {
+      select: vi.fn(() => query),
+      insert: vi.fn(() => query),
+      update: vi.fn(() => query),
+      delete: vi.fn(() => query),
+      eq: vi.fn(() => query),
+      neq: vi.fn(() => query),
+      in: vi.fn(() => query),
+      order: vi.fn(() => query),
+      limit: vi.fn(() => query),
+      single: vi.fn(() => Promise.resolve({ data: Array.isArray(data) ? (data[0] ?? null) : data, error })),
+      then: vi.fn((resolve: any) => Promise.resolve({ data, error }).then(resolve)),
+      catch: vi.fn((reject: any) => Promise.resolve({ data, error }).catch(reject)),
+    };
+    return query;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it('exibe banner de alerta e botão de atalho quando não há temporada ativa', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const { supabase } = await import('../lib/supabase');
+    const onOpenTemporadas = vi.fn();
+
+    (supabase.from as any).mockImplementation((table: string) => {
+      if (table === 'v_public_seasons' || table === 'seasons') {
+        return createQueryMock([
+          { id: '2026', year: '2026', status: 'finalized', start_date: '2026-01-01', end_date: '2026-12-31' },
+        ]);
+      }
+      if (table === 'players') return createQueryMock(samplePlayers);
+      if (table === 'settings') {
+        return createQueryMock({ id: 'default', daily_fee: 25, default_location: 'Arena RDA' });
+      }
+      return createQueryMock([]);
+    });
+
+    render(
+      <Partidas
+        mode="partidas"
+        userRole="admin"
+        can={() => true}
+        onOpenTemporadas={onOpenTemporadas}
+      />
+    );
+
+    const banner = await screen.findByTestId('no-active-season-banner');
+    expect(banner).toHaveTextContent(
+      'Nenhuma temporada ativa no momento. Inicie uma nova temporada nas Configurações antes de registrar partidas.'
+    );
+
+    const shortcutBtn = screen.getByRole('button', { name: /Iniciar Nova Temporada/i });
+    fireEvent.click(shortcutBtn);
+    expect(onOpenTemporadas).toHaveBeenCalledTimes(1);
+  });
+
+  it('desabilita "Salvar Partida" e exibe aviso explícito quando não há temporada ativa', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const { supabase } = await import('../lib/supabase');
+
+    (supabase.from as any).mockImplementation((table: string) => {
+      if (table === 'v_public_seasons' || table === 'seasons') {
+        return createQueryMock([
+          { id: '2026', year: '2026', status: 'finalized', start_date: '2026-01-01', end_date: '2026-12-31' },
+        ]);
+      }
+      if (table === 'players') return createQueryMock(samplePlayers);
+      if (table === 'settings') {
+        return createQueryMock({ id: 'default', daily_fee: 25, default_location: 'Arena RDA' });
+      }
+      return createQueryMock([]);
+    });
+
+    render(<Partidas mode="partidas" userRole="admin" can={() => true} />);
+
+    await screen.findByTestId('no-active-season-banner');
+
+    fireEvent.click(screen.getByRole('button', { name: /Nova Partida/i }));
+    await screen.findByText(/Selecionar todos/i);
+    fireEvent.click(screen.getByText(/Selecionar todos/i));
+    fireEvent.click(screen.getByRole('button', { name: /^Continuar$/i }));
+
+    await screen.findByText(/Montagem dos Times/i);
+
+    expect(
+      screen.getByText('Não há temporada ativa. Inicie uma nova temporada para salvar a partida.')
+    ).toBeInTheDocument();
+
+    const saveBtn = screen.getByRole('button', { name: /Salvar Partida/i });
+    expect(saveBtn).toBeDisabled();
+  });
+
+  it('exibe error.message real do Supabase no alerta quando o salvamento falha', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const { supabase } = await import('../lib/supabase');
+
+    const supabaseErrorMsg = 'Operação negada: a temporada 2026 está finalizada.';
+
+    (supabase.from as any).mockImplementation((table: string) => {
+      if (table === 'v_public_seasons' || table === 'seasons') {
+        return createQueryMock([
+          { id: '2026', year: '2026', status: 'in_progress', start_date: '2026-01-01', end_date: null },
+        ]);
+      }
+      if (table === 'players') return createQueryMock(samplePlayers);
+      if (table === 'settings') {
+        return createQueryMock({ id: 'default', daily_fee: 25, default_location: 'Arena RDA' });
+      }
+      if (table === 'matches') {
+        const query = createQueryMock([]);
+        query.insert = vi.fn(() => ({
+          select: vi.fn(() => ({
+            single: vi.fn(() => Promise.resolve({ data: null, error: { message: supabaseErrorMsg, code: 'P0001' } })),
+          })),
+        }));
+        return query;
+      }
+      return createQueryMock([]);
+    });
+
+    render(<Partidas mode="partidas" userRole="admin" can={() => true} />);
+
+    await screen.findByRole('button', { name: /Nova Partida/i });
+    fireEvent.click(screen.getByRole('button', { name: /Nova Partida/i }));
+    await screen.findByText(/Selecionar todos/i);
+    fireEvent.click(screen.getByText(/Selecionar todos/i));
+    fireEvent.click(screen.getByRole('button', { name: /^Continuar$/i }));
+
+    await screen.findByText(/Montagem dos Times/i);
+
+    const saveBtn = screen.getByRole('button', { name: /Salvar Partida/i });
+    expect(saveBtn).not.toBeDisabled();
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(supabaseErrorMsg)).toBeInTheDocument();
+    });
+  });
+
+  it('exibe o aviso pós-sorteio ao gerar a escalação e oculta automaticamente após 4 segundos', async () => {
+    const { fireEvent, act } = await import('@testing-library/react');
+    const { supabase } = await import('../lib/supabase');
+
+    const drawPlayers = Array.from({ length: 12 }, (_, idx) => ({
+      id: `draw-p-${idx + 1}`,
+      name: `Atleta ${idx + 1}`,
+      birth_date: null,
+      position: idx < 2 ? 'Goleiro' : 'Meia',
+      category: 'Mensalista',
+      fee: 50,
+      photo_url: null,
+      is_active: true,
+    }));
+
+    (supabase.from as any).mockImplementation((table: string) => {
+      if (table === 'v_public_seasons' || table === 'seasons') {
+        return createQueryMock([
+          { id: '2026', year: '2026', status: 'in_progress', start_date: '2026-01-01', end_date: null },
+        ]);
+      }
+      if (table === 'players') return createQueryMock(drawPlayers);
+      if (table === 'settings') {
+        return createQueryMock({ id: 'default', daily_fee: 25, default_location: 'Arena RDA' });
+      }
+      return createQueryMock([]);
+    });
+
+    render(<Partidas mode="partidas" userRole="admin" can={() => true} />);
+
+    await screen.findByRole('button', { name: /Nova Partida/i });
+    fireEvent.click(screen.getByRole('button', { name: /Nova Partida/i }));
+    await screen.findByText(/Selecionar todos/i);
+    fireEvent.click(screen.getByText(/Selecionar todos/i));
+    fireEvent.click(screen.getByRole('button', { name: /^Continuar$/i }));
+
+    await screen.findByText(/Montagem dos Times/i);
+
+    // Antes do sorteio, aviso não está visível
+    expect(
+      screen.queryByText(/Ainda não existe uma partida finalizada para comparação de companheiros/i)
+    ).not.toBeInTheDocument();
+
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        fireEvent.click(screen.getByText(/Sorteio Flash/i));
+      });
+
+      // Logo após concluir o sorteio, o aviso aparece
+      expect(
+        screen.getByText(/Ainda não existe uma partida finalizada para comparação de companheiros/i)
+      ).toBeInTheDocument();
+
+      // Ainda visível aos 3.5 segundos
+      await act(async () => {
+        vi.advanceTimersByTime(3500);
+      });
+      expect(
+        screen.getByText(/Ainda não existe uma partida finalizada para comparação de companheiros/i)
+      ).toBeInTheDocument();
+
+      // Desaparece automaticamente após 4 segundos
+      await act(async () => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(
+        screen.queryByText(/Ainda não existe uma partida finalizada para comparação de companheiros/i)
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+
 

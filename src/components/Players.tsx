@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { getCachedData, invalidateCache, CACHE_TTL } from '../services/dataCache';
+import { subscribeRealtimeSync } from '../services/realtimeSync';
 import { calculateAge } from '../utils/playerUtils';
 import PlayerProfileModal from './PlayerProfileModal';
 
@@ -440,8 +441,13 @@ export default function Players({ userRole: _userRole, can: _can }: { userRole: 
       )
       .subscribe();
 
+    const unsubscribeSync = subscribeRealtimeSync(['players'], () => {
+      fetchPlayers();
+    });
+
     return () => {
       supabase.removeChannel(subscription);
+      unsubscribeSync();
     };
   }, []);
 

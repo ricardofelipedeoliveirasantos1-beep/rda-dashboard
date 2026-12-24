@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
 import { getCachedData, invalidateCache, CACHE_TTL } from '../services/dataCache';
+import { subscribeRealtimeSync } from '../services/realtimeSync';
 import {
   AlertCircle,
   CalendarDays,
@@ -255,8 +256,10 @@ export default function Financeiro({ userRole: _userRole, can: _can, initialDate
     }
   };
 
-  const loadMonthData = async (monthStr: string, dateObj: Date) => {
-    setLoading(true);
+  const loadMonthData = async (monthStr: string, dateObj: Date, silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    }
     setError(null);
 
     const year = dateObj.getFullYear();
@@ -492,6 +495,17 @@ export default function Financeiro({ userRole: _userRole, can: _can, initialDate
 
   useEffect(() => {
     loadMonthData(currentMonthStr, currentDate);
+  }, [currentMonthStr]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeRealtimeSync(
+      ['monthly_payments', 'expenses', 'balance_adjustments', 'matches', 'match_players', 'players', 'settings'],
+      () => {
+        financeCache.current = {};
+        loadMonthData(currentMonthStr, currentDate, true);
+      }
+    );
+    return () => unsubscribe();
   }, [currentMonthStr]);
 
   // ==========================================================================

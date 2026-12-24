@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
 import { getCachedData, CACHE_TTL } from '../services/dataCache';
+import { subscribeRealtimeSync } from '../services/realtimeSync';
 import { User, Loader2, Trophy, Crown, Calendar, ChevronDown, Sparkles, CheckCircle2, Clock, Edit3 } from 'lucide-react';
 import {
   getSelectedSeason,
@@ -68,6 +69,16 @@ export default function Ranking({
 
   useEffect(() => {
     fetchRankingData();
+  }, [activeSeason, viewMode]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeRealtimeSync(
+      ['matches', 'match_players', 'match_player_stats', 'players', 'seasons'],
+      () => {
+        fetchRankingData(true);
+      }
+    );
+    return () => unsubscribe();
   }, [activeSeason, viewMode]);
 
   useEffect(() => {
@@ -162,9 +173,11 @@ export default function Ranking({
     return statsMap;
   };
 
-  const fetchRankingData = async () => {
+  const fetchRankingData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) {
+        setLoading(true);
+      }
       
       const matches = await getCachedData('matches_with_stats', async () => {
         const { data, error } = await supabase

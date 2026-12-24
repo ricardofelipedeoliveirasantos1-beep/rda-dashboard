@@ -4,6 +4,8 @@ import { invalidateCache } from '../services/dataCache';
 import { solveDraw, validateAllTeamsTactical, evaluateTeamTacticalFormation } from '../services/sorteioService';
 import { AvisoJogadoresJuntos, TeamShield } from './AvisoJogadoresJuntos';
 import { getMatchYear, getAvailableSeasons } from '../utils/seasonUtils';
+import { fetchActiveSeason } from '../services/seasonService';
+import { subscribeRealtimeSync } from '../services/realtimeSync';
 import { 
   Calendar, 
   MapPin, 
@@ -12,6 +14,7 @@ import {
   Check, 
   Users, 
   AlertCircle, 
+  AlertTriangle,
   ChevronRight,
   ChevronLeft,
   ChevronUp,
@@ -94,6 +97,7 @@ interface PartidasProps {
   can: (action: any) => boolean;
   selectedSeason?: string;
   onOpenTabela?: () => void;
+  onOpenTemporadas?: () => void;
 }
 
 const WHATSAPP_TEAMS: Array<{
@@ -168,8 +172,10 @@ export function formatMatchLineupForWhatsApp(match: Match, organizationName = 'R
   return [headerLines.join('\n'), ...teamBlocks].join('\n\n');
 }
 
-export default function Partidas({ mode = 'partidas', userRole, can, selectedSeason, onOpenTabela }: PartidasProps) {
+export default function Partidas({ mode = 'partidas', userRole, can, selectedSeason, onOpenTabela, onOpenTemporadas }: PartidasProps) {
   const [seasonFilter, setSeasonFilter] = useState<string>(() => selectedSeason || 'all');
+  const [hasActiveSeason, setHasActiveSeason] = useState<boolean>(true);
+  const [checkingActiveSeason, setCheckingActiveSeason] = useState<boolean>(true);
 
   useEffect(() => {
     if (selectedSeason) {
@@ -222,10 +228,36 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
   const [whatsappToast, setWhatsappToast] = useState<string | null>(null);
   const copyFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Mensagem temporária pós-escalação (4 segundos)
+  const [showDrawRepeatNotice, setShowDrawRepeatNotice] = useState(false);
+  const drawRepeatNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const hideDrawRepeatNotice = () => {
+    if (drawRepeatNoticeTimerRef.current) {
+      clearTimeout(drawRepeatNoticeTimerRef.current);
+      drawRepeatNoticeTimerRef.current = null;
+    }
+    setShowDrawRepeatNotice(false);
+  };
+
+  const triggerDrawRepeatNotice = () => {
+    setShowDrawRepeatNotice(true);
+    if (drawRepeatNoticeTimerRef.current) {
+      clearTimeout(drawRepeatNoticeTimerRef.current);
+    }
+    drawRepeatNoticeTimerRef.current = setTimeout(() => {
+      setShowDrawRepeatNotice(false);
+      drawRepeatNoticeTimerRef.current = null;
+    }, 4000);
+  };
+
   useEffect(() => {
     return () => {
       if (copyFeedbackTimerRef.current) {
         clearTimeout(copyFeedbackTimerRef.current);
+      }
+      if (drawRepeatNoticeTimerRef.current) {
+        clearTimeout(drawRepeatNoticeTimerRef.current);
       }
     };
   }, []);
@@ -376,11 +408,54 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
   // Confirmation state for finalization
   const [showFinalizeConfirm, setShowFinalizeConfirm] = useState(false);
 
+  // Verificar se existe temporada ativa no banco
+  const verifyActiveSeason = async (): Promise<boolean> => {
+    try {
+      const activeSeason = await fetchActiveSeason();
+      const isActive = Boolean(activeSeason);
+      setHasActiveSeason(isActive);
+      return isActive;
+    } catch (err) {
+      console.warn('Erro ao verificar temporada ativa:', err);
+      setHasActiveSeason(false);
+      return false;
+    } finally {
+      setCheckingActiveSeason(false);
+    }
+  };
+
+  useEffect(() => {
+    const handleSeasonStatusChanged = () => {
+      verifyActiveSeason();
+    };
+    window.addEventListener('rda_season_status_changed', handleSeasonStatusChanged);
+    const unsubscribeSync = subscribeRealtimeSync(
+      ['matches', 'match_players', 'match_player_stats', 'players', 'seasons', 'settings'],
+      (event) => {
+        if (event.table === 'seasons' || event.table === '*') {
+          verifyActiveSeason();
+        }
+        if (view === 'list') {
+          fetchMatchesList().catch((err) => {
+            console.warn('Erro ao sincronizar partidas em tempo real:', err);
+          });
+        }
+      }
+    );
+    return () => {
+      window.removeEventListener('rda_season_status_changed', handleSeasonStatusChanged);
+      unsubscribeSync();
+    };
+  }, [view, mode]);
+
   // Fetch players, settings, and matches from Supabase
   useEffect(() => {
     async function loadData() {
       try {
         setLoading(true);
+        // 0. Verificar temporada ativa
+        await verifyActiveSeason();
+
         // 1. Load players
         const { data: playersData, error: fetchError } = await supabase
           .from('players')
@@ -881,6 +956,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
     setSelectedPlayerForDraw(null);
     setActiveTeamMenu(null);
     setValidationError(null);
+    hideDrawRepeatNotice();
   };
 
   // Sorteio Flash com alternância baseado em histórico de sorteios anteriores
@@ -935,6 +1011,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
     setSelectedPlayerForDraw(null);
     setActiveTeamMenu(null);
     setValidationError(null);
+    triggerDrawRepeatNotice();
   };
 
   // Scroll to team helper
@@ -1000,6 +1077,11 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
 
     try {
       if (view === 'create') {
+        const activeSeasonExists = await verifyActiveSeason();
+        if (!activeSeasonExists) {
+          setValidationError('Não há temporada ativa. Inicie uma nova temporada para salvar a partida.');
+          return;
+        }
         // --- NEW MATCH FLOW ---
         const { data: matchData, error: matchInsertError } = await supabase
           .from('matches')
@@ -1258,7 +1340,11 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
         details: err?.details,
         hint: err?.hint
       });
-      setValidationError('Não foi possível salvar a partida.');
+      const realErrorMessage =
+        typeof err?.message === 'string' && err.message.trim().length > 0
+          ? err.message.trim()
+          : 'Não foi possível salvar a partida.';
+      setValidationError(realErrorMessage);
     } finally {
       setSaving(false);
     }
@@ -1281,6 +1367,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
     setUnlockedChampionPlayerIds(new Set());
     setSelectedPlayerForDraw(null);
     setActiveTeamMenu(null);
+    hideDrawRepeatNotice();
     setEditingMatchId(null);
     setActiveMatchForStats(null);
     setLocalStats({});
@@ -1647,12 +1734,67 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
     return null;
   }
 
+  // Banner preventivo quando não há temporada ativa
+  const noActiveSeasonBanner = mode === 'partidas' && !checkingActiveSeason && !hasActiveSeason ? (
+    <div
+      role="alert"
+      data-testid="no-active-season-banner"
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '12px',
+        padding: '14px 16px',
+        borderRadius: '14px',
+        backgroundColor: '#0A0F1A',
+        border: '1px solid rgba(255, 215, 0, 0.45)',
+        boxShadow: '0 0 18px rgba(255, 215, 0, 0.12)',
+        width: '100%',
+        minWidth: 0,
+        boxSizing: 'border-box'
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', flex: '1 1 220px', minWidth: 0 }}>
+        <AlertTriangle size={20} style={{ color: '#FFD700', flexShrink: 0, marginTop: '2px' }} />
+        <p style={{ margin: 0, fontSize: '0.86rem', lineHeight: 1.45, color: '#fef3c7', fontWeight: 600 }}>
+          Nenhuma temporada ativa no momento. Inicie uma nova temporada nas Configurações antes de registrar partidas.
+        </p>
+      </div>
+      {userRole !== 'visitor' && (
+        <button
+          type="button"
+          onClick={() => onOpenTemporadas?.()}
+          style={{
+            padding: '9px 14px',
+            borderRadius: '10px',
+            border: '1px solid rgba(255, 215, 0, 0.6)',
+            backgroundColor: 'rgba(255, 215, 0, 0.14)',
+            color: '#FFD700',
+            fontWeight: 700,
+            fontSize: '0.82rem',
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            flexShrink: 0,
+            transition: 'all 0.2s ease'
+          }}
+        >
+          <Calendar size={15} />
+          <span>Iniciar Nova Temporada</span>
+        </button>
+      )}
+    </div>
+  ) : null;
+
   // ==========================================
   // VIEW: LIST (HISTÓRICO)
   // ==========================================
   if (view === 'list') {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
+        {noActiveSeasonBanner}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
           <div>
             <h1 style={{ fontSize: '1.75rem', fontWeight: 800, background: 'linear-gradient(135deg, #ffffff, #a3a3a3)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
@@ -2394,6 +2536,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
   if ((view === 'create' || view === 'edit') && step === 'config') {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
+        {view === 'create' && noActiveSeasonBanner}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <button 
             onClick={() => { setView('list'); resetWizardStates(); }}
@@ -3575,6 +3718,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
   // ==========================================
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
+      {view === 'create' && noActiveSeasonBanner}
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <button 
           onClick={() => {
@@ -3714,7 +3858,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
         </button>
       </div>
 
-      {/* Relatório de Jogadores que voltaram a jogar juntos em relação à última partida */}
+      {/* Relatório de Jogadores que voltaram a jogar juntos em relação à última partida (temporário: 4s) */}
       <AvisoJogadoresJuntos
         teamMap={teamsWithShirts}
         activeTeams={getActiveTeams()}
@@ -3722,10 +3866,12 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
         champTeamStr={lastChampionInfo?.team || null}
         hasFinishedMatchHistory={lastTeamMap.size > 0 || lastChampionInfo !== null}
         isDrawnOrPopulated={
-          teamsWithShirts.brasil.length > 0 ||
-          teamsWithShirts.portugal.length > 0 ||
-          teamsWithShirts.japao.length > 0 ||
-          teamsWithShirts.uruguai.length > 0
+          showDrawRepeatNotice && (
+            teamsWithShirts.brasil.length > 0 ||
+            teamsWithShirts.portugal.length > 0 ||
+            teamsWithShirts.japao.length > 0 ||
+            teamsWithShirts.uruguai.length > 0
+          )
         }
       />
 
@@ -4207,8 +4353,15 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
         })}
       </div>
 
+      {view === 'create' && !checkingActiveSeason && !hasActiveSeason && !validationError && (
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', borderRadius: '12px', backgroundColor: 'rgba(255,215,0,0.12)', border: '1px solid rgba(255,215,0,0.4)', color: '#FFD700', fontSize: '0.85rem', fontWeight: 600 }}>
+          <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+          <span>Não há temporada ativa. Inicie uma nova temporada para salvar a partida.</span>
+        </div>
+      )}
+
       {validationError && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', borderRadius: '12px', backgroundColor: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.25)', color: 'var(--danger)', fontSize: '0.85rem' }}>
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', borderRadius: '12px', backgroundColor: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.25)', color: 'var(--danger)', fontSize: '0.85rem' }}>
           <AlertCircle size={16} />
           <span>{validationError}</span>
         </div>
@@ -4250,25 +4403,25 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
 
         <button 
           onClick={saveMatch}
-          disabled={saving}
+          disabled={saving || (view === 'create' && !hasActiveSeason)}
           style={{
             padding: '14px',
-            backgroundColor: saving ? 'rgba(255,255,255,0.05)' : '#6366f1',
+            backgroundColor: (saving || (view === 'create' && !hasActiveSeason)) ? 'rgba(255,255,255,0.05)' : '#6366f1',
             border: 'none',
             borderRadius: '14px',
-            color: saving ? 'var(--text-muted)' : '#ffffff',
+            color: (saving || (view === 'create' && !hasActiveSeason)) ? 'var(--text-muted)' : '#ffffff',
             fontWeight: 700,
             fontSize: '1rem',
-            cursor: saving ? 'not-allowed' : 'pointer',
+            cursor: (saving || (view === 'create' && !hasActiveSeason)) ? 'not-allowed' : 'pointer',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             gap: '8px',
             transition: 'var(--transition)',
-            boxShadow: saving ? 'none' : '0 4px 12px rgba(99, 102, 241, 0.3)'
+            boxShadow: (saving || (view === 'create' && !hasActiveSeason)) ? 'none' : '0 4px 12px rgba(99, 102, 241, 0.3)'
           }}
-          onMouseEnter={(e) => { if (!saving) e.currentTarget.style.backgroundColor = '#4f46e5'; }}
-          onMouseLeave={(e) => { if (!saving) e.currentTarget.style.backgroundColor = '#6366f1'; }}
+          onMouseEnter={(e) => { if (!saving && !(view === 'create' && !hasActiveSeason)) e.currentTarget.style.backgroundColor = '#4f46e5'; }}
+          onMouseLeave={(e) => { if (!saving && !(view === 'create' && !hasActiveSeason)) e.currentTarget.style.backgroundColor = '#6366f1'; }}
         >
           <span>{saving ? 'Salvando...' : view === 'edit' ? 'Salvar Alterações' : 'Salvar Partida'}</span>
           {!saving && <ChevronRight size={18} />}

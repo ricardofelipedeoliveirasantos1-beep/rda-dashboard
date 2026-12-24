@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { getCachedData, invalidateCache, CACHE_TTL } from '../services/dataCache';
+import { subscribeRealtimeSync } from '../services/realtimeSync';
 import { DollarSign, Save, AlertCircle, Check, ClipboardList, History, ChevronDown, ChevronUp, FileText, Users, User, Shield, Plus, X, Loader2, Eye, EyeOff, Calendar, Trophy, Lock, Edit3, Sparkles, CheckCircle2, Clock, Wrench } from 'lucide-react';
 import LancarHistoricoManual from './LancarHistoricoManual';
 import ImportarPlanilha from './ImportarPlanilha';
@@ -32,6 +33,8 @@ interface ConfiguracoesProps {
   onSelectSeason?: (season: string) => void;
   maintenanceMode?: boolean;
   onMaintenanceModeChange?: (enabled: boolean) => void;
+  initialSection?: 'temporadas' | null;
+  onInitialSectionHandled?: () => void;
 }
 
 interface AssistantProfile {
@@ -78,7 +81,9 @@ export default function Configuracoes({
   selectedSeason,
   onSelectSeason,
   maintenanceMode = false,
-  onMaintenanceModeChange
+  onMaintenanceModeChange,
+  initialSection = null,
+  onInitialSectionHandled
 }: ConfiguracoesProps) {
   const [isMaintenanceOpen, setIsMaintenanceOpen] = useState<boolean>(false);
   const [isMaintenanceEnabled, setIsMaintenanceEnabled] = useState<boolean>(maintenanceMode);
@@ -132,7 +137,19 @@ export default function Configuracoes({
   const [activeSection, setActiveSection] = useState<null | 'manual_history' | 'import_spreadsheet'>(null);
   const [isAjustesOpen, setIsAjustesOpen] = useState(false);
   const [isUsersOpen, setIsUsersOpen] = useState(false);
-  const [isTemporadasOpen, setIsTemporadasOpen] = useState(false);
+  const [isTemporadasOpen, setIsTemporadasOpen] = useState(initialSection === 'temporadas');
+
+  useEffect(() => {
+    if (initialSection === 'temporadas') {
+      setIsTemporadasOpen(true);
+      onInitialSectionHandled?.();
+      if (typeof document !== 'undefined') {
+        setTimeout(() => {
+          document.getElementById('config-temporadas-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+      }
+    }
+  }, [initialSection, onInitialSectionHandled]);
   const [isLogoOpen, setIsLogoOpen] = useState(false);
   const [isDataToolsOpen, setIsDataToolsOpen] = useState(false);
   const [activeSeason, setActiveSeason] = useState<string>(() => selectedSeason || getSelectedSeason());
@@ -265,7 +282,13 @@ export default function Configuracoes({
       reloadSeasonsData();
     };
     window.addEventListener('rda_season_status_changed', handleStatusChange);
-    return () => window.removeEventListener('rda_season_status_changed', handleStatusChange);
+    const unsubscribeSync = subscribeRealtimeSync(['seasons', 'matches', 'settings'], () => {
+      reloadSeasonsData();
+    });
+    return () => {
+      window.removeEventListener('rda_season_status_changed', handleStatusChange);
+      unsubscribeSync();
+    };
   }, []);
 
   useEffect(() => {
@@ -1092,7 +1115,7 @@ export default function Configuracoes({
       )}
 
       {/* CARD DE TEMPORADAS E HISTÓRICO */}
-      <section className="dashboard-card dashboard-card--neon" style={{ gap: isTemporadasOpen ? '16px' : '0' }}>
+      <section id="config-temporadas-section" className="dashboard-card dashboard-card--neon" style={{ gap: isTemporadasOpen ? '16px' : '0' }}>
         <div
           className="card-header"
           onClick={() => setIsTemporadasOpen(!isTemporadasOpen)}

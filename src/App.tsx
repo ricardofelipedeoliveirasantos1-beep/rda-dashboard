@@ -22,6 +22,7 @@ const Mensalidades = lazy(loadMensalidades);
 const HistoricoTemporadas = lazy(loadHistoricoTemporadas);
 import { supabase } from './lib/supabase';
 import { getCachedData, clearCache, CACHE_TTL } from './services/dataCache';
+import { startRealtimeSync, subscribeRealtimeSync, REALTIME_TABLES } from './services/realtimeSync';
 import {
   getSelectedSeason,
   setSelectedSeason as setGlobalSeason,
@@ -159,6 +160,7 @@ export default function App() {
     return 'inicio';
   });
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [configInitialSection, setConfigInitialSection] = useState<'temporadas' | null>(null);
   const [dashboardNotices, setDashboardNotices] = useState<Notice[]>([]);
 
   // Dashboard Edit Last Match
@@ -609,6 +611,30 @@ export default function App() {
       fetchDashboardData();
     }
   }, [activeTab, selectedSeason]);
+
+  // SINCRONIZAÇÃO EM TEMPO REAL (SUPABASE REALTIME + VISIBILITY/FOCUS)
+  useEffect(() => {
+    if (!currentUserRole) return;
+    const stopSync = startRealtimeSync();
+    return () => {
+      stopSync();
+    };
+  }, [currentUserRole]);
+
+  useEffect(() => {
+    if (!currentUserRole) return;
+    const unsubscribe = subscribeRealtimeSync(REALTIME_TABLES, (event) => {
+      if (event.table === 'settings' || event.table === '*') {
+        fetchGlobalSettings(false);
+      }
+      if (activeTab === 'inicio') {
+        fetchDashboardData();
+      }
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [currentUserRole, activeTab, selectedSeason]);
 
   // REDIRECT VISITANTE DE ABAS PROIBIDAS
   useEffect(() => {
@@ -2384,6 +2410,10 @@ export default function App() {
             can={can}
             selectedSeason={selectedSeason}
             onOpenTabela={() => setActiveTab('tabela')}
+            onOpenTemporadas={() => {
+              setConfigInitialSection('temporadas');
+              setActiveTab('configuracoes');
+            }}
           />
         ) : activeTab === 'tabela' ? (
           <Tabela
@@ -2413,6 +2443,8 @@ export default function App() {
             onSelectSeason={handleSelectSeason}
             maintenanceMode={maintenanceMode}
             onMaintenanceModeChange={setMaintenanceMode}
+            initialSection={configInitialSection}
+            onInitialSectionHandled={() => setConfigInitialSection(null)}
           />
         ) : (
           <div className="dashboard-card dashboard-card--neon" style={{ padding: '40px', textAlign: 'center', minHeight: '200px', justifyContent: 'center', alignItems: 'center' }}>
