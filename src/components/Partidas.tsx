@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { invalidateCache } from '../services/dataCache';
 import { solveDraw, validateAllTeamsTactical, evaluateTeamTacticalFormation } from '../services/sorteioService';
 import { AvisoJogadoresJuntos, TeamShield } from './AvisoJogadoresJuntos';
+import { CampinhoTatico } from './CampinhoTatico';
 import { getMatchYear, getAvailableSeasons } from '../utils/seasonUtils';
 import { fetchActiveSeason } from '../services/seasonService';
 import { subscribeRealtimeSync } from '../services/realtimeSync';
@@ -383,6 +384,8 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
   
   // Team menu active popover state
   const [activeTeamMenu, setActiveTeamMenu] = useState<{ playerId: string; teamName: string } | null>(null);
+  const [teamViewModes, setTeamViewModes] = useState<Record<string, 'campinho' | 'lista'>>({});
+  const [failedListPhotoKeys, setFailedListPhotoKeys] = useState<Set<string>>(() => new Set());
   const [drawHistoryMap, setDrawHistoryMap] = useState<Map<string, string[]>>(new Map());
   const [lastTeamMap, setLastTeamMap] = useState<Map<string, string>>(new Map());
   const [lastDrawQueryTimeMs, setLastDrawQueryTimeMs] = useState<number>(0);
@@ -450,11 +453,13 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
 
   // Fetch players, settings, and matches from Supabase
   useEffect(() => {
+    let isMounted = true;
     async function loadData() {
       try {
         setLoading(true);
         // 0. Verificar temporada ativa
         await verifyActiveSeason();
+        if (!isMounted) return;
 
         // 1. Load players
         const { data: playersData, error: fetchError } = await supabase
@@ -463,11 +468,12 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
           .eq('is_active', true)
           .order('name', { ascending: true });
 
+        if (!isMounted) return;
         if (fetchError) throw fetchError;
 
-        const mappedPlayers = (playersData || []).map((p: any) => ({
+        const mappedPlayers = (playersData || []).map((p: Player) => ({
           ...p,
-          category: (p.category === 'mensalista' || p.category === 'Mensalista') ? 'Mensalista' : 'Diarista'
+          category: ((p.category as string) === 'mensalista' || p.category === 'Mensalista') ? 'Mensalista' as const : 'Diarista' as const
         }));
         setPlayers(mappedPlayers);
 
@@ -478,6 +484,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
           .eq('id', 'default')
           .single();
 
+        if (!isMounted) return;
         if (settingsError) {
           console.warn('Erro ao carregar configurações, usando padrões:', settingsError.message);
           setDefaultDailyFee(20);
@@ -491,14 +498,18 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
         await fetchMatchesList();
 
       } catch (err: any) {
+        if (!isMounted) return;
         console.error('Erro ao carregar dados iniciais:', err);
         setError('Não foi possível carregar as partidas.');
       } finally {
-        setLoading(false);
+        if (isMounted) setLoading(false);
       }
     }
 
     loadData();
+    return () => {
+      isMounted = false;
+    };
   }, [mode]);
 
   // Fetch matches helper
@@ -532,7 +543,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
 
     if (matchesError) {
       if (matchesError.code === 'PGRST116' || matchesError.message.includes('matches')) {
-        console.log('Tabela matches não encontrada.');
+        console.warn('Tabela matches não encontrada.');
         setMatches([]);
       } else {
         throw matchesError;
@@ -861,7 +872,8 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
 
     // Se estivermos editando uma partida já salva, persistir na tabela oficial match_players
     if (editingMatchId) {
-      const newTeamValue = to === 'disponiveis' ? null : to;
+      const newTeamValue: MatchPlayer['team'] =
+        to === 'disponiveis' ? null : (to as Exclude<MatchPlayer['team'], null>);
       const newShirtValue = to === 'disponiveis' ? null : player.shirt_number;
       try {
         const { error: updateError } = await supabase
@@ -886,7 +898,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
             ...m,
             match_players: (m.match_players || []).map(mp => {
               if (mp.player_id === player.id) {
-                return { ...mp, team: newTeamValue as any, shirt_number: newShirtValue };
+                return { ...mp, team: newTeamValue, shirt_number: newShirtValue };
               }
               return mp;
             })
@@ -899,7 +911,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
             ...prev,
             match_players: (prev.match_players || []).map(mp => {
               if (mp.player_id === player.id) {
-                return { ...mp, team: newTeamValue as any, shirt_number: newShirtValue };
+                return { ...mp, team: newTeamValue, shirt_number: newShirtValue };
               }
               return mp;
             })
@@ -1198,7 +1210,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
 
         const getPlayerFee = (p: Player) => {
           if (isEditingFinishedMatch) {
-            const existingPlayer = matchBeingEdited.match_players?.find((mp: any) => mp.player_id === p.id) as any;
+            const existingPlayer = matchBeingEdited.match_players?.find(mp => mp.player_id === p.id);
             if (existingPlayer) {
               return existingPlayer.daily_fee_at_match;
             }
@@ -1208,7 +1220,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
 
         const getPlayerPaymentStatus = (p: Player) => {
             if (isEditingFinishedMatch) {
-              const existingPlayer = matchBeingEdited.match_players?.find((mp: any) => mp.player_id === p.id) as any;
+              const existingPlayer = matchBeingEdited.match_players?.find(mp => mp.player_id === p.id);
               if (existingPlayer && existingPlayer.payment_status) return existingPlayer.payment_status;
             }
             if (p.category === 'Diarista') return 'paid';
@@ -1217,7 +1229,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
 
         const getPlayerPaidAt = (p: Player) => {
             if (isEditingFinishedMatch) {
-              const existingPlayer = matchBeingEdited.match_players?.find((mp: any) => mp.player_id === p.id) as any;
+              const existingPlayer = matchBeingEdited.match_players?.find(mp => mp.player_id === p.id);
               if (existingPlayer) return existingPlayer.paid_at || null;
             }
             if (p.category === 'Diarista') return new Date().toISOString();
@@ -1367,6 +1379,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
     setUnlockedChampionPlayerIds(new Set());
     setSelectedPlayerForDraw(null);
     setActiveTeamMenu(null);
+    setTeamViewModes({});
     hideDrawRepeatNotice();
     setEditingMatchId(null);
     setActiveMatchForStats(null);
@@ -4039,6 +4052,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
         ].filter(team => getActiveTeams().includes(team.name)).map((team) => {
           const isCardActive = activeTeamMenu?.teamName === team.name;
           const tacticalEval = evaluateTeamTacticalFormation(team.players, 6);
+          const teamViewMode = teamViewModes[team.name] || 'lista';
           return (
             <div 
               key={team.id}
@@ -4153,7 +4167,84 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
                 )}
               </div>
 
-              {/* Lista de jogadores em linhas compactas com fundo escuro */}
+              {/* Alternador segmentado (pill) Campinho / Lista */}
+              <div
+                role="tablist"
+                aria-label={`Modo de visualização do time ${team.label}`}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: '4px',
+                  padding: '3px',
+                  borderRadius: '9999px',
+                  backgroundColor: '#0A0F1A',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  marginTop: '10px',
+                  width: '100%',
+                  boxSizing: 'border-box',
+                }}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={teamViewMode === 'campinho'}
+                  data-testid={`toggle-campinho-${team.name}`}
+                  onClick={() => {
+                    setActiveTeamMenu(null);
+                    setTeamViewModes((prev) => ({ ...prev, [team.name]: 'campinho' }));
+                  }}
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '9999px',
+                    border: teamViewMode === 'campinho' ? '1px solid rgba(0, 255, 102, 0.45)' : '1px solid transparent',
+                    background:
+                      teamViewMode === 'campinho'
+                        ? 'linear-gradient(135deg, rgba(0, 255, 102, 0.16), rgba(255, 215, 0, 0.14))'
+                        : 'transparent',
+                    color: teamViewMode === 'campinho' ? '#FFD700' : '#94a3b8',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    letterSpacing: '0.2px',
+                    cursor: 'pointer',
+                    boxShadow: teamViewMode === 'campinho' ? '0 0 10px rgba(0, 255, 102, 0.16)' : 'none',
+                    transition: 'all 0.2s ease',
+                  }}
+                >
+                  Campinho
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={teamViewMode === 'lista'}
+                  data-testid={`toggle-lista-${team.name}`}
+                  onClick={() => {
+                    setTeamViewModes((prev) => ({ ...prev, [team.name]: 'lista' }));
+                  }}
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '9999px',
+                    border: teamViewMode === 'lista' ? '1px solid rgba(255, 255, 255, 0.18)' : '1px solid transparent',
+                    backgroundColor: teamViewMode === 'lista' ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
+                    color: teamViewMode === 'lista' ? '#ffffff' : '#94a3b8',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    letterSpacing: '0.2px',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                  }}
+                >
+                  Lista
+                </button>
+              </div>
+
+              {teamViewMode === 'campinho' ? (
+                <CampinhoTatico
+                  teamName={team.name}
+                  players={team.players}
+                  adaptedPlayers={tacticalEval.adaptedPlayers}
+                />
+              ) : (
+              /* Lista de jogadores em linhas compactas com fundo escuro */
               <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', minHeight: '60px' }}>
                 {team.players.length > 0 ? (
                   team.players.map((p, pIndex) => {
@@ -4175,10 +4266,19 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
-                          {p.photo_url ? (
+                          {p.photo_url && !failedListPhotoKeys.has(`${p.id}::${p.photo_url}`) ? (
                             <img 
                               src={p.photo_url} 
                               alt={p.name} 
+                              onError={() => {
+                                const key = `${p.id}::${p.photo_url}`;
+                                setFailedListPhotoKeys((prev) => {
+                                  if (prev.has(key)) return prev;
+                                  const next = new Set(prev);
+                                  next.add(key);
+                                  return next;
+                                });
+                              }}
                               style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
                             />
                           ) : (
@@ -4348,6 +4448,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
                   </div>
                 )}
               </div>
+              )}
             </div>
           );
         })}
