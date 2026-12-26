@@ -4,6 +4,7 @@ import { invalidateCache } from '../services/dataCache';
 import { solveDraw, validateAllTeamsTactical, evaluateTeamTacticalFormation } from '../services/sorteioService';
 import { AvisoJogadoresJuntos, TeamShield } from './AvisoJogadoresJuntos';
 import { CampinhoTatico } from './CampinhoTatico';
+import { PlayerStatsAccordionRow } from './PlayerStatsAccordionRow';
 import { getMatchYear, getAvailableSeasons } from '../utils/seasonUtils';
 import { fetchActiveSeason } from '../services/seasonService';
 import { subscribeRealtimeSync } from '../services/realtimeSync';
@@ -404,6 +405,19 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
     japao: false,
     uruguai: false
   });
+  const [expandedPlayerStatsIds, setExpandedPlayerStatsIds] = useState<Set<string>>(() => new Set());
+
+  const togglePlayerStatsAccordion = (playerId: string) => {
+    setExpandedPlayerStatsIds(prev => {
+      const next = new Set(prev);
+      if (next.has(playerId)) {
+        next.delete(playerId);
+      } else {
+        next.add(playerId);
+      }
+      return next;
+    });
+  };
   
   // Custom Dropdown states
   const [activeClassSelect, setActiveClassSelect] = useState<'champion' | 'runnerUp' | 'third' | 'fourth' | null>(null);
@@ -1396,6 +1410,7 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
       japao: false,
       uruguai: false
     });
+    setExpandedPlayerStatsIds(new Set());
   };
 
   // Trigger editing existing match
@@ -3281,160 +3296,80 @@ export default function Partidas({ mode = 'partidas', userRole, can, selectedSea
                 </div>
                 
                 {isExpanded && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '4px', borderTop: '1px solid rgba(255,255,255,0.04)', paddingTop: '10px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px', borderTop: '1px solid rgba(255,255,255,0.04)', paddingTop: '10px' }}>
                     {team.list.length > 0 ? (
                       team.list.map((mp) => {
                         const isDiarista = mp.category_at_match === 'Diarista';
                         const stats = localStats[mp.player_id] || { goals: 0, assists: 0, yellow: 0, blue: 0, red: 0 };
-                        
-                        return (
-                          <div key={mp.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRadius: '12px', backgroundColor: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255,255,255,0.03)' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                {mp.player?.photo_url ? (
-                                  <img src={mp.player.photo_url} alt={mp.player.name} loading="lazy" decoding="async" style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
+                        const tCount = activeMatchForStats.team_count || 4;
+                        const isRala =
+                          (tCount === 3 && Boolean(thirdPlaceTeam) && mp.team === thirdPlaceTeam) ||
+                          (tCount === 4 && Boolean(fourthPlaceTeam) && mp.team === fourthPlaceTeam);
+
+                        const diaristaSlot = isDiarista ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'flex-start' }}>
+                            <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontStyle: 'italic', fontWeight: 500, backgroundColor: 'rgba(255,255,255,0.03)', padding: '3px 8px', borderRadius: '6px' }}>
+                              Diarista — não contabiliza estatísticas
+                            </span>
+                            {mp.payment_status === 'paid' ? (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', fontWeight: 700, color: '#22c55e', backgroundColor: 'rgba(34,197,94,0.15)', padding: '4px 10px', borderRadius: '6px', border: '1px solid rgba(34,197,94,0.3)' }}>
+                                <CheckCircle2 size={12} /> PAGO
+                              </span>
+                            ) : (
+                              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+                                {mp.payment_status === 'pending' ? (
+                                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#ef4444', backgroundColor: 'rgba(239,68,68,0.15)', padding: '4px 10px', borderRadius: '6px', border: '1px solid rgba(239,68,68,0.3)' }}>
+                                    PENDENTE
+                                  </span>
                                 ) : (
-                                  <div style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: '#262626', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <User size={16} style={{ color: 'var(--text-muted)' }} />
-                                  </div>
-                                )}
-
-                                {mp.shirt_number != null && (
-                                  <div style={{ 
-                                    backgroundColor: '#fff', 
-                                    color: '#000', 
-                                    fontSize: '0.75rem', 
-                                    fontWeight: 800, 
-                                    padding: '2px 6px', 
-                                    borderRadius: '4px',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    minWidth: '24px'
-                                  }}>
-                                    {String(mp.shirt_number).padStart(2, '0')}
-                                  </div>
-                                )}
-
-                                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                  <span style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                                    {mp.player?.name}
-                                    {isDiarista && (
-                                      <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 500 }}>(Diarista)</span>
-                                    )}
-                                    {isChampion && !isDiarista && (
-                                      <Trophy size={12} style={{ color: '#fbbf24' }} />
-                                    )}
+                                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.15)', padding: '4px 10px', borderRadius: '6px', border: '1px solid rgba(245,158,11,0.3)' }}>
+                                    ? DESCONHECIDO
                                   </span>
-                                  <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{mp.player?.position || 'Sem posição'}</span>
-                                </div>
-                              </div>
-
-                              {isDiarista ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-end' }}>
-                                  <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontStyle: 'italic', fontWeight: 500, backgroundColor: 'rgba(255,255,255,0.03)', padding: '2px 8px', borderRadius: '6px' }}>
-                                    Diarista — não contabiliza estatísticas
-                                  </span>
-                                  {mp.payment_status === 'paid' ? (
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', fontWeight: 700, color: '#22c55e', backgroundColor: 'rgba(34,197,94,0.15)', padding: '4px 10px', borderRadius: '6px', border: '1px solid rgba(34,197,94,0.3)' }}>
-                                      <CheckCircle2 size={12} /> PAGO
-                                    </span>
-                                  ) : (
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                      {mp.payment_status === 'pending' ? (
-                                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#ef4444', backgroundColor: 'rgba(239,68,68,0.15)', padding: '4px 10px', borderRadius: '6px', border: '1px solid rgba(239,68,68,0.3)' }}>
-                                          PENDENTE
-                                        </span>
-                                      ) : (
-                                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.15)', padding: '4px 10px', borderRadius: '6px', border: '1px solid rgba(245,158,11,0.3)' }}>
-                                          ? DESCONHECIDO
-                                        </span>
-                                      )}
-                                      
-                                      <div style={{ display: 'flex', gap: '4px' }}>
-                                        <button
-                                          onClick={(e) => { e.stopPropagation(); handleToggleDiaristaPayment(mp.player_id, mp.match_id, mp.payment_status || 'unknown', 'paid'); }}
-                                          disabled={paymentUpdatingId === mp.player_id}
-                                          style={{ padding: '4px 10px', borderRadius: '6px', backgroundColor: '#22c55e', border: 'none', color: '#ffffff', fontSize: '0.7rem', fontWeight: 700, cursor: paymentUpdatingId === mp.player_id ? 'not-allowed' : 'pointer', opacity: paymentUpdatingId === mp.player_id ? 0.5 : 1 }}
-                                        >
-                                          {paymentUpdatingId === mp.player_id ? '...' : 'MARCAR PAGO'}
-                                        </button>
-                                        
-                                        {mp.payment_status !== 'pending' && (
-                                          <button
-                                            onClick={(e) => { e.stopPropagation(); handleToggleDiaristaPayment(mp.player_id, mp.match_id, mp.payment_status || 'unknown', 'pending'); }}
-                                            disabled={paymentUpdatingId === mp.player_id}
-                                            style={{ padding: '4px 10px', borderRadius: '6px', backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-primary)', fontSize: '0.7rem', fontWeight: 700, cursor: paymentUpdatingId === mp.player_id ? 'not-allowed' : 'pointer', opacity: paymentUpdatingId === mp.player_id ? 0.5 : 1 }}
-                                          >
-                                            PENDENTE
-                                        </button>
-                                        )}
-                                      </div>
-                                    </div>
+                                )}
+                                <div style={{ display: 'flex', gap: '6px' }}>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => { e.stopPropagation(); handleToggleDiaristaPayment(mp.player_id, mp.match_id, mp.payment_status || 'unknown', 'paid'); }}
+                                    disabled={paymentUpdatingId === mp.player_id}
+                                    style={{ padding: '6px 10px', borderRadius: '6px', backgroundColor: '#22c55e', border: 'none', color: '#ffffff', fontSize: '0.72rem', fontWeight: 700, cursor: paymentUpdatingId === mp.player_id ? 'not-allowed' : 'pointer', opacity: paymentUpdatingId === mp.player_id ? 0.5 : 1 }}
+                                  >
+                                    {paymentUpdatingId === mp.player_id ? '...' : 'MARCAR PAGO'}
+                                  </button>
+                                  {mp.payment_status !== 'pending' && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => { e.stopPropagation(); handleToggleDiaristaPayment(mp.player_id, mp.match_id, mp.payment_status || 'unknown', 'pending'); }}
+                                      disabled={paymentUpdatingId === mp.player_id}
+                                      style={{ padding: '6px 10px', borderRadius: '6px', backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-primary)', fontSize: '0.72rem', fontWeight: 700, cursor: paymentUpdatingId === mp.player_id ? 'not-allowed' : 'pointer', opacity: paymentUpdatingId === mp.player_id ? 0.5 : 1 }}
+                                    >
+                                      PENDENTE
+                                    </button>
                                   )}
                                 </div>
-                              ) : (
-                                (() => {
-                                  const tCount = activeMatchForStats.team_count || 4;
-                                  const isRala = (tCount === 3 && thirdPlaceTeam && mp.team === thirdPlaceTeam) ||
-                                                 (tCount === 4 && fourthPlaceTeam && mp.team === fourthPlaceTeam);
-                                  if (isRala) {
-                                    return (
-                                      <span style={{ fontSize: '0.72rem', color: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.1)', padding: '2px 8px', borderRadius: '6px', fontWeight: 700 }}>
-                                        💩 RALABOSTA
-                                      </span>
-                                    );
-                                  }
-                                  return null;
-                                })()
-                              )}
-                            </div>
-
-                            {/* CONTROLES ESTATÍSTICOS (APENAS MENSALISTA) */}
-                            {!isDiarista && (
-                              <div style={{ 
-                                display: 'grid', 
-                                gridTemplateColumns: 'repeat(5, 1fr)', 
-                                gap: '4px', 
-                                borderTop: '1px solid rgba(255,255,255,0.04)', 
-                                paddingTop: '8px', 
-                                marginTop: '4px',
-                                textAlign: 'center'
-                              }}>
-                                {[
-                                  { label: 'Gols', field: 'goals' as const, color: '#ffffff' },
-                                  { label: 'Assist.', field: 'assists' as const, color: '#818cf8' },
-                                  { label: 'Amarelo', field: 'yellow' as const, color: '#eab308' },
-                                  { label: 'Azul', field: 'blue' as const, color: '#38bdf8' },
-                                  { label: 'Vermelho', field: 'red' as const, color: '#ef4444' }
-                                ].map((stat) => (
-                                  <div key={stat.label} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
-                                    <span style={{ color: 'var(--text-secondary)', fontSize: '0.65rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.2px' }}>{stat.label}</span>
-                                    <span style={{ fontSize: '1.15rem', fontWeight: 800, color: stat.color, margin: '2px 0' }}>{stats[stat.field]}</span>
-                                    {can('edit_match') && (
-                                      <div style={{ display: 'flex', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.08)', overflow: 'hidden' }}>
-                                        <button 
-                                          onClick={() => handleUpdateStat(mp.player_id, stat.field, -1)}
-                                          disabled={saving}
-                                          style={{ border: 'none', background: 'none', color: 'var(--text-primary)', padding: '4px 6px', fontSize: '0.75rem', fontWeight: 900, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '22px', height: '22px' }}
-                                        >
-                                          -
-                                        </button>
-                                        <div style={{ width: '1px', height: '12px', backgroundColor: 'rgba(255,255,255,0.08)' }} />
-                                        <button 
-                                          onClick={() => handleUpdateStat(mp.player_id, stat.field, 1)}
-                                          disabled={saving}
-                                          style={{ border: 'none', background: 'none', color: 'var(--text-primary)', padding: '4px 6px', fontSize: '0.75rem', fontWeight: 900, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '22px', height: '22px' }}
-                                        >
-                                          +
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
-                                ))}
                               </div>
                             )}
                           </div>
+                        ) : undefined;
+
+                        return (
+                          <PlayerStatsAccordionRow
+                            key={mp.id}
+                            playerId={mp.player_id}
+                            playerName={mp.player?.name || 'Jogador'}
+                            photoUrl={mp.player?.photo_url}
+                            position={mp.player?.position || 'Sem posição'}
+                            shirtNumber={mp.shirt_number}
+                            isDiarista={isDiarista}
+                            isChampion={isChampion}
+                            isRalabosta={isRala}
+                            stats={stats}
+                            isExpanded={expandedPlayerStatsIds.has(mp.player_id)}
+                            onToggleExpand={() => togglePlayerStatsAccordion(mp.player_id)}
+                            canEdit={can('edit_match')}
+                            disabled={saving}
+                            onUpdateStat={(field, delta) => handleUpdateStat(mp.player_id, field, delta)}
+                            diaristaSlot={diaristaSlot}
+                          />
                         );
                       })
                     ) : (

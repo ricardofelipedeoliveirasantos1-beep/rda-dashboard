@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { invalidateCache } from '../services/dataCache';
+import { PlayerStatsAccordionRow } from './PlayerStatsAccordionRow';
 import {
   type TeamCode,
   TEAM_META_MAP,
@@ -109,9 +110,22 @@ export default function Tabela({ userRole, can, onGoToPartidas }: TabelaProps) {
   const [matchFinalized, setMatchFinalized] = useState(false);
   const [showFinalizeModal, setShowFinalizeModal] = useState(false);
 
-  // Acordeões recolhidos por padrão (Rodadas e Times nas Estatísticas)
+  // Acordeões recolhidos por padrão (Rodadas, Times e Jogadores nas Estatísticas)
   const [expandedRounds, setExpandedRounds] = useState<Set<string>>(() => new Set());
   const [expandedStatsTeam, setExpandedStatsTeam] = useState<TeamCode | null>(null);
+  const [expandedPlayerStatsIds, setExpandedPlayerStatsIds] = useState<Set<string>>(() => new Set());
+
+  const togglePlayerStatsAccordion = (playerId: string) => {
+    setExpandedPlayerStatsIds(prev => {
+      const next = new Set(prev);
+      if (next.has(playerId)) {
+        next.delete(playerId);
+      } else {
+        next.add(playerId);
+      }
+      return next;
+    });
+  };
 
   const toggleRoundAccordion = (roundTitle: string) => {
     setExpandedRounds(prev => {
@@ -251,6 +265,7 @@ export default function Tabela({ userRole, can, onGoToPartidas }: TabelaProps) {
     setThirdPlaceFixture(saved.thirdPlaceFixture);
     setExpandedRounds(new Set());
     setExpandedStatsTeam(null);
+    setExpandedPlayerStatsIds(new Set());
     setPartialSaved(false);
     setMatchFinalized(activeMatch.status === 'finished');
 
@@ -1650,128 +1665,20 @@ export default function Tabela({ userRole, can, onGoToPartidas }: TabelaProps) {
                     const isDiarista = mp.category_at_match === 'Diarista';
 
                     return (
-                      <div
+                      <PlayerStatsAccordionRow
                         key={mp.id}
-                        style={{
-                          backgroundColor: 'rgba(255,255,255,0.02)',
-                          border: '1px solid rgba(255,255,255,0.05)',
-                          borderRadius: '10px',
-                          padding: '8px 10px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '8px'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                            {mp.player?.photo_url ? (
-                              <img src={mp.player.photo_url} alt={mp.player.name} loading="lazy" decoding="async" style={{ width: '24px', height: '24px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
-                            ) : (
-                              <div style={{ width: '24px', height: '24px', borderRadius: '50%', backgroundColor: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                                <User size={12} color="#94a3b8" />
-                              </div>
-                            )}
-                            {mp.shirt_number != null && (
-                              <span
-                                style={{
-                                  backgroundColor: '#ffffff',
-                                  color: '#000000',
-                                  fontSize: '11px',
-                                  fontWeight: 800,
-                                  padding: '1px 5px',
-                                  borderRadius: '4px',
-                                  minWidth: '22px',
-                                  textAlign: 'center',
-                                  flexShrink: 0
-                                }}
-                              >
-                                {String(mp.shirt_number).padStart(2, '0')}
-                              </span>
-                            )}
-                            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#f8fafc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {mp.player?.name || 'Jogador'}
-                            </span>
-                            {isDiarista && (
-                              <span style={{ fontSize: '10px', color: '#94a3b8', whiteSpace: 'nowrap' }}>(Diarista)</span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Controles rápidos de Gols, Assistências e Cartões (Mensalistas) */}
-                        {!isDiarista && (
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '4px' }}>
-                            {(
-                              [
-                                { key: 'goals', label: '⚽ G', color: '#ffffff' },
-                                { key: 'assists', label: '👟 A', color: '#818cf8' },
-                                { key: 'yellow', label: '🟨', color: '#facc15' },
-                                { key: 'blue', label: '🟦', color: '#38bdf8' },
-                                { key: 'red', label: '🟥', color: '#f87171' }
-                              ] as const
-                            ).map(col => (
-                              <div
-                                key={col.key}
-                                style={{
-                                  backgroundColor: 'rgba(255,255,255,0.03)',
-                                  borderRadius: '8px',
-                                  padding: '4px 2px',
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  alignItems: 'center',
-                                  gap: '3px'
-                                }}
-                              >
-                                <span style={{ fontSize: '10px', fontWeight: 700, color: col.color }}>{col.label}</span>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-                                  {!isReadOnly && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleUpdatePlayerStat(mp.player_id, col.key, -1)}
-                                      style={{
-                                        width: '20px',
-                                        height: '20px',
-                                        borderRadius: '5px',
-                                        border: 'none',
-                                        backgroundColor: 'rgba(255,255,255,0.08)',
-                                        color: '#fff',
-                                        fontSize: '12px',
-                                        fontWeight: 800,
-                                        cursor: 'pointer',
-                                        padding: 0
-                                      }}
-                                    >
-                                      -
-                                    </button>
-                                  )}
-                                  <span style={{ fontSize: '12px', fontWeight: 800, color: '#fff', minWidth: '14px', textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>
-                                    {st[col.key]}
-                                  </span>
-                                  {!isReadOnly && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleUpdatePlayerStat(mp.player_id, col.key, 1)}
-                                      style={{
-                                        width: '20px',
-                                        height: '20px',
-                                        borderRadius: '5px',
-                                        border: 'none',
-                                        backgroundColor: 'rgba(0, 255, 102, 0.16)',
-                                        color: '#00FF66',
-                                        fontSize: '12px',
-                                        fontWeight: 800,
-                                        cursor: 'pointer',
-                                        padding: 0
-                                      }}
-                                    >
-                                      +
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                        playerId={mp.player_id}
+                        playerName={mp.player?.name || 'Jogador'}
+                        photoUrl={mp.player?.photo_url}
+                        shirtNumber={mp.shirt_number}
+                        isDiarista={isDiarista}
+                        stats={st}
+                        isExpanded={expandedPlayerStatsIds.has(mp.player_id)}
+                        onToggleExpand={() => togglePlayerStatsAccordion(mp.player_id)}
+                        canEdit={!isReadOnly}
+                        disabled={savingStats}
+                        onUpdateStat={(field, delta) => handleUpdatePlayerStat(mp.player_id, field, delta)}
+                      />
                     );
                   })}
                 </div>
